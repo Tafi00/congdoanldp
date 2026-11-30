@@ -1,0 +1,5 @@
+port: 8080
+healthcheck: { path: /, timeout: 60 }
+build:
+  args: [NODE_ENV, PORT, VITE_API_URL]
+resources: { memory: 64m }
