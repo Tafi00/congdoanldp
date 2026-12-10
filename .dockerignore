@@ -3,6 +3,7 @@
 node_modules
 dist
 server
+mobile
 .env*.local
 Dockerfile
 .dockerignore

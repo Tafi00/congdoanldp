@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "Công đoàn Sài Gòn",
+    "slug": "cong-doan-sai-gon",
+    "scheme": "congdoansaigon",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "vn.saigon.congdoan",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Ứng dụng cần quyền máy ảnh để chụp ảnh đại diện, ảnh bài viết, CCCD kết nạp đoàn viên và video cộng đồng.",
+        "NSPhotoLibraryUsageDescription": "Ứng dụng cần quyền truy cập thư viện ảnh để tải ảnh đại diện, hình ảnh bài viết và minh chứng phúc lợi.",
+        "NSPhotoLibraryAddUsageDescription": "Ứng dụng cần quyền lưu hình ảnh từ cổng Công đoàn vào thư viện của bạn.",
+        "NSMicrophoneUsageDescription": "Ứng dụng cần quyền micro khi quay video cộng đồng."
+      }
+    },
+    "android": {
+      "package": "vn.saigon.congdoan",
+      "adaptiveIcon": {
+        "backgroundColor": "#c8102e",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false
+        }
+      ],
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#c8102e",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ],
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép Công đoàn Sài Gòn truy cập thư viện ảnh để đăng bài, cập nhật ảnh đại diện và nộp minh chứng.",
+          "cameraPermission": "Cho phép Công đoàn Sài Gòn sử dụng máy ảnh để chụp ảnh trực tiếp."
+        }
+      ],
+      "expo-video",
+      "expo-secure-store",
+      "expo-web-browser"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
