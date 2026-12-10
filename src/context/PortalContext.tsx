@@ -8,111 +8,96 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ALL_PAGE_IDS, type PageId } from "../data/portalData";
 import {
-  ALL_PAGE_IDS,
-  INITIAL_EVENTS,
-  INITIAL_ITEMS,
-  INITIAL_JOBS,
-  INITIAL_MY_QUESTIONS,
-  INITIAL_MY_REQ,
-  INITIAL_NEWS,
-  INITIAL_NOTIS,
-  INITIAL_PINS,
-  INITIAL_POSTS,
-  INITIAL_QUEUE,
-  INITIAL_REELS,
-  type AiMessage,
-  type CommunityPost,
-  type CourseReg,
-  type EventItem,
-  type JobItem,
-  type MarketItem,
-  type MembershipReg,
-  type MyLawQuestion,
-  type NewsItem,
-  type NotiItem,
-  type PageId,
+  api,
+  setAuthToken,
+  type ActivityDto,
+  type BchDto,
+  type CommunityReelDto,
+  type CourseDto,
+  type EventDto,
+  type GovLinkDto,
+  type JobDto,
+  type NewsDto,
+  type NotiDto,
   type PinNotice,
   type PortalUser,
-  type QueueItem,
-  type ReelItem,
-  type WelfareRequest,
-} from "../data/portalData";
-import { replyAiLocal } from "../lib/aiAssistant";
+  type ServiceDto,
+  type SponsorDto,
+  type UnionUnitDto,
+} from "../lib/api";
 
-export type AuthStep = "start" | "sso" | "otp" | "verify" | "done";
+export interface AiMessage {
+  role: "user" | "assistant";
+  content: string;
+}
 
 export type ActiveModal =
   | null
   | { type: "ai" }
-  | {
-      type: "auth";
-      mode: "login" | "register";
-      step: AuthStep;
-      provider?: "Apple" | "Google";
-      identifier?: string;
-      prefillName?: string;
-    }
+  | { type: "auth"; mode: "login" | "register" }
+  | { type: "verify" }
   | { type: "umenu" }
-  | { type: "book"; serviceId: string }
-  | { type: "bookDone"; serviceName: string; day: string; slot: string; code: string }
-  | { type: "courseReg"; courseKey: string }
-  | { type: "jobApply"; jobKey: number }
-  | { type: "postJob" }
+  | { type: "book"; service: ServiceDto }
+  | {
+      type: "bookDone";
+      serviceName: string;
+      day: string;
+      slot: string;
+      code: string;
+    }
+  | { type: "courseReg"; course: CourseDto; onRegistered?: () => void }
+  | { type: "jobApply"; job: JobDto; onApplied?: () => void }
+  | { type: "postJob"; onCreated?: () => void }
   | { type: "sponsor" }
   | { type: "nominate" }
-  | { type: "newReel" }
-  | { type: "reelComments"; reelIndex: number }
-  | { type: "newItem" }
-  | { type: "contactSeller"; seller: string }
+  | { type: "newReel"; onCreated?: () => void }
+  | {
+      type: "reelComments";
+      reel: CommunityReelDto;
+      onUpdated?: (reel: CommunityReelDto) => void;
+    }
+  | { type: "newItem"; onCreated?: () => void }
+  | { type: "contactSeller"; seller: string; phone: string }
   | { type: "regService" }
-  | { type: "sendNotify" }
-  | { type: "postLightbox"; postIndex: number; photoIndex: number }
+  | { type: "sendNotify"; onSent?: () => void }
+  | { type: "createNews"; onCreated?: () => void }
+  | { type: "createEvent"; onCreated?: () => void }
+  | { type: "newsDetail"; item: NewsDto }
+  | { type: "photoLightbox"; imgs: string[]; index: number; caption?: string }
   | { type: "albumLightbox"; albumIndex: number };
 
 interface PortalContextValue {
   currentPage: PageId;
   goTo: (page: PageId) => void;
-  pins: PinNotice[];
-  setPins: React.Dispatch<React.SetStateAction<PinNotice[]>>;
-  news: NewsItem[];
-  events: EventItem[];
-  myReq: WelfareRequest[];
-  setMyReq: React.Dispatch<React.SetStateAction<WelfareRequest[]>>;
-  posts: CommunityPost[];
-  setPosts: React.Dispatch<React.SetStateAction<CommunityPost[]>>;
-  items: MarketItem[];
-  setItems: React.Dispatch<React.SetStateAction<MarketItem[]>>;
-  queue: QueueItem[];
-  setQueue: React.Dispatch<React.SetStateAction<QueueItem[]>>;
-  reels: ReelItem[];
-  setReels: React.Dispatch<React.SetStateAction<ReelItem[]>>;
-  ftab: "reel" | "post";
-  setFtab: React.Dispatch<React.SetStateAction<"reel" | "post">>;
-  myQ: MyLawQuestion[];
-  setMyQ: React.Dispatch<React.SetStateAction<MyLawQuestion[]>>;
+  bootLoading: boolean;
+  refreshBootstrap: () => Promise<void>;
   user: PortalUser | null;
   setUser: React.Dispatch<React.SetStateAction<PortalUser | null>>;
-  jobs: JobItem[];
-  appliedJobs: Record<number, boolean>;
-  setAppliedJobs: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
-  notis: NotiItem[];
-  markAllNotisRead: () => void;
-  myCr: CourseReg[];
-  setMyCr: React.Dispatch<React.SetStateAction<CourseReg[]>>;
-  reg: MembershipReg | null;
-  setReg: React.Dispatch<React.SetStateAction<MembershipReg | null>>;
-  liked: Record<string, boolean>;
-  toggleLike: (key: string) => void;
-  regdEvents: Record<number, boolean>;
-  toggleEventReg: (index: number) => void;
+  setAuthSession: (token: string, user: PortalUser) => void;
+  logout: () => void;
+  pins: PinNotice[];
+  highlights: [string, string, string][];
+  activities: ActivityDto[];
+  govLinks: GovLinkDto[];
+  sponsors: SponsorDto[];
+  unionUnits: UnionUnitDto[];
+  bch: BchDto[];
+  events: EventDto[];
+  setEvents: React.Dispatch<React.SetStateAction<EventDto[]>>;
+  toggleEventReg: (eventId: string) => Promise<void>;
+  notifications: NotiDto[];
+  markAllNotisRead: () => Promise<void>;
+  ftab: "reel" | "post";
+  setFtab: React.Dispatch<React.SetStateAction<"reel" | "post">>;
   aiMessages: AiMessage[];
   aiBusy: boolean;
-  askAi: (question: string) => void;
+  askAi: (question: string) => Promise<void>;
   modal: ActiveModal;
   setModal: React.Dispatch<React.SetStateAction<ActiveModal>>;
   closeModal: () => void;
-  needAuth: () => boolean;
+  requireLogin: (msg?: string) => boolean;
   toastText: string;
   toastVisible: boolean;
   showToast: (msg: string) => void;
@@ -135,24 +120,18 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const currentPage = resolvePage(location.pathname, location.hash);
 
-  const [pins, setPins] = useState<PinNotice[]>(INITIAL_PINS);
-  const [news] = useState<NewsItem[]>(INITIAL_NEWS);
-  const [events] = useState<EventItem[]>(INITIAL_EVENTS);
-  const [myReq, setMyReq] = useState<WelfareRequest[]>(INITIAL_MY_REQ);
-  const [posts, setPosts] = useState<CommunityPost[]>(INITIAL_POSTS);
-  const [items, setItems] = useState<MarketItem[]>(INITIAL_ITEMS);
-  const [queue, setQueue] = useState<QueueItem[]>(INITIAL_QUEUE);
-  const [reels, setReels] = useState<ReelItem[]>(INITIAL_REELS);
-  const [ftab, setFtab] = useState<"reel" | "post">("reel");
-  const [myQ, setMyQ] = useState<MyLawQuestion[]>(INITIAL_MY_QUESTIONS);
+  const [bootLoading, setBootLoading] = useState(true);
   const [user, setUser] = useState<PortalUser | null>(null);
-  const [jobs] = useState<JobItem[]>(INITIAL_JOBS);
-  const [appliedJobs, setAppliedJobs] = useState<Record<number, boolean>>({});
-  const [notis, setNotis] = useState<NotiItem[]>(INITIAL_NOTIS);
-  const [myCr, setMyCr] = useState<CourseReg[]>([]);
-  const [reg, setReg] = useState<MembershipReg | null>(null);
-  const [liked, setLiked] = useState<Record<string, boolean>>({});
-  const [regdEvents, setRegdEvents] = useState<Record<number, boolean>>({});
+  const [pins, setPins] = useState<PinNotice[]>([]);
+  const [highlights, setHighlights] = useState<[string, string, string][]>([]);
+  const [activities, setActivities] = useState<ActivityDto[]>([]);
+  const [govLinks, setGovLinks] = useState<GovLinkDto[]>([]);
+  const [sponsors, setSponsors] = useState<SponsorDto[]>([]);
+  const [unionUnits, setUnionUnits] = useState<UnionUnitDto[]>([]);
+  const [bch, setBch] = useState<BchDto[]>([]);
+  const [events, setEvents] = useState<EventDto[]>([]);
+  const [notifications, setNotifications] = useState<NotiDto[]>([]);
+  const [ftab, setFtab] = useState<"reel" | "post">("reel");
   const [aiMessages, setAiMessages] = useState<AiMessage[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
   const [modal, setModal] = useState<ActiveModal>(null);
@@ -166,10 +145,51 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToastVisible(false);
-    }, 2600);
+    }, 2800);
   }, []);
 
   const closeModal = useCallback(() => setModal(null), []);
+
+  const refreshBootstrap = useCallback(async () => {
+    try {
+      const data = await api.getBootstrap();
+      setUser(data.user);
+      setPins(data.pins);
+      setHighlights(data.highlights);
+      setActivities(data.activities);
+      setGovLinks(data.govLinks);
+      setSponsors(data.sponsors);
+      setUnionUnits(data.unionUnits);
+      setBch(data.bch);
+      setEvents(data.events);
+      setNotifications(data.notifications);
+    } catch {
+      // keep existing state on transient error
+    } finally {
+      setBootLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshBootstrap();
+  }, [refreshBootstrap]);
+
+  const setAuthSession = useCallback(
+    (token: string, nextUser: PortalUser) => {
+      setAuthToken(token);
+      setUser(nextUser);
+      void refreshBootstrap();
+    },
+    [refreshBootstrap],
+  );
+
+  const logout = useCallback(() => {
+    setAuthToken(null);
+    setUser(null);
+    setModal(null);
+    showToast("Đã đăng xuất");
+    void refreshBootstrap();
+  }, [refreshBootstrap, showToast]);
 
   const goTo = useCallback(
     (page: PageId) => {
@@ -192,72 +212,92 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setModal(null);
-      }
+      if (e.key === "Escape") setModal(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const toggleLike = useCallback((key: string) => {
-    setLiked((prev) => ({ ...prev, [key]: !prev[key] }));
-  }, []);
+  const requireLogin = useCallback(
+    (msg = "Vui lòng đăng nhập để tiếp tục") => {
+      if (user) return false;
+      showToast(msg);
+      setModal({ type: "auth", mode: "login" });
+      return true;
+    },
+    [showToast, user],
+  );
 
   const toggleEventReg = useCallback(
-    (index: number) => {
-      setRegdEvents((prev) => {
-        const next = !prev[index];
+    async (eventId: string) => {
+      if (requireLogin("Đăng nhập để đăng ký tham gia sự kiện")) return;
+      try {
+        const res = await api.toggleEventRegister(eventId);
+        setEvents((prev) =>
+          prev.map((ev) =>
+            ev.id === eventId
+              ? { ...ev, registered: res.registered, reg: res.reg }
+              : ev,
+          ),
+        );
         showToast(
-          next
+          res.registered
             ? "Đã đăng ký. Nhắc lịch sẽ gửi trước 1 ngày."
             : "Đã hủy đăng ký",
         );
-        return { ...prev, [index]: next };
-      });
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : "Không thể cập nhật đăng ký",
+        );
+      }
     },
-    [showToast],
+    [requireLogin, showToast],
   );
 
-  const markAllNotisRead = useCallback(() => {
-    setNotis((prev) => prev.map((n) => ({ ...n, u: 0 })));
-  }, []);
-
-  const needAuth = useCallback(() => {
-    if (user && user.verified) return false;
-    showToast(
-      user ? "Tài khoản chưa xác thực đoàn viên" : "Đăng nhập để tiếp tục",
-    );
-    setModal({
-      type: "auth",
-      mode: user ? "register" : "login",
-      step: user ? "verify" : "start",
-    });
-    return true;
-  }, [showToast, user]);
+  const markAllNotisRead = useCallback(async () => {
+    try {
+      await api.readAllNotifications();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      showToast("Đã đánh dấu tất cả thông báo là đã đọc");
+    } catch {
+      showToast("Không thể cập nhật thông báo");
+    }
+  }, [showToast]);
 
   const askAi = useCallback(
-    (question: string) => {
+    async (question: string) => {
       const q = question.trim();
       if (aiBusy || !q) return;
       setAiBusy(true);
       setAiMessages((prev) => [
         ...prev,
         { role: "user", content: q },
-        { role: "assistant", content: "Đang trả lời…" },
+        { role: "assistant", content: "Đang tra cứu cơ sở dữ liệu…" },
       ]);
-
-      window.setTimeout(() => {
-        const answer = replyAiLocal(q);
+      try {
+        const res = await api.askAi(q);
         setAiMessages((prev) => {
           const next = [...prev];
           if (next.length > 0) {
-            next[next.length - 1] = { role: "assistant", content: answer };
+            next[next.length - 1] = { role: "assistant", content: res.answer };
           }
           return next;
         });
+      } catch {
+        setAiMessages((prev) => {
+          const next = [...prev];
+          if (next.length > 0) {
+            next[next.length - 1] = {
+              role: "assistant",
+              content:
+                "Hiện chưa thể kết nối trợ lý AI. Bạn vui lòng thử lại sau ít giây nhé.",
+            };
+          }
+          return next;
+        });
+      } finally {
         setAiBusy(false);
-      }, 280);
+      }
     },
     [aiBusy],
   );
@@ -267,46 +307,33 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       value={{
         currentPage,
         goTo,
-        pins,
-        setPins,
-        news,
-        events,
-        myReq,
-        setMyReq,
-        posts,
-        setPosts,
-        items,
-        setItems,
-        queue,
-        setQueue,
-        reels,
-        setReels,
-        ftab,
-        setFtab,
-        myQ,
-        setMyQ,
+        bootLoading,
+        refreshBootstrap,
         user,
         setUser,
-        jobs,
-        appliedJobs,
-        setAppliedJobs,
-        notis,
-        markAllNotisRead,
-        myCr,
-        setMyCr,
-        reg,
-        setReg,
-        liked,
-        toggleLike,
-        regdEvents,
+        setAuthSession,
+        logout,
+        pins,
+        highlights,
+        activities,
+        govLinks,
+        sponsors,
+        unionUnits,
+        bch,
+        events,
+        setEvents,
         toggleEventReg,
+        notifications,
+        markAllNotisRead,
+        ftab,
+        setFtab,
         aiMessages,
         aiBusy,
         askAi,
         modal,
         setModal,
         closeModal,
-        needAuth,
+        requireLogin,
         toastText,
         toastVisible,
         showToast,
@@ -320,8 +347,6 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 // eslint-disable-next-line react-refresh/only-export-components
 export function usePortal() {
   const ctx = useContext(PortalContext);
-  if (!ctx) {
-    throw new Error("usePortal must be used within PortalProvider");
-  }
+  if (!ctx) throw new Error("usePortal must be used within PortalProvider");
   return ctx;
 }

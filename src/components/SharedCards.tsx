@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef } from "react";
 import { usePortal } from "../context/PortalContext";
-import type { EventItem } from "../data/portalData";
+import type { EventDto } from "../lib/api";
 import { Icon } from "./Icon";
 
 export function FormattedAiText({ text }: { text: string }) {
@@ -57,10 +57,8 @@ export function AiMessageList() {
   );
 }
 
-export function EventRow({ event, index }: { event: EventItem; index: number }) {
-  const { regdEvents, toggleEventReg } = usePortal();
-  const isRegd = Boolean(regdEvents[index]);
-  const count = event.reg + (isRegd ? 1 : 0);
+export function EventRow({ event }: { event: EventDto }) {
+  const { toggleEventReg } = usePortal();
 
   return (
     <div className="ev">
@@ -74,18 +72,22 @@ export function EventRow({ event, index }: { event: EventItem; index: number }) 
           {event.w} · {event.at}
         </div>
         <div className="meter">
-          <i style={{ width: `${Math.min(100, (count / event.cap) * 100)}%` }} />
+          <i
+            style={{
+              width: `${Math.min(100, (event.reg / Math.max(1, event.cap)) * 100)}%`,
+            }}
+          />
         </div>
         <div className="row sp">
           <span className="sm mut">
-            Đã đăng ký {count}/{event.cap}
+            Đã đăng ký {event.reg}/{event.cap}
           </span>
           <button
             type="button"
-            className={`btn sm ${isRegd ? "" : "r"}`}
-            onClick={() => toggleEventReg(index)}
+            className={`btn sm ${event.registered ? "" : "r"}`}
+            onClick={() => void toggleEventReg(event.id)}
           >
-            {isRegd ? (
+            {event.registered ? (
               <>
                 <Icon name="check" size={16} /> Đã đăng ký
               </>
@@ -101,12 +103,12 @@ export function EventRow({ event, index }: { event: EventItem; index: number }) 
 
 export function FbPhotoGrid({
   imgs,
-  postIndex,
   preview = false,
+  caption,
 }: {
   imgs: string[];
-  postIndex?: number;
   preview?: boolean;
+  caption?: string;
 }) {
   const { setModal } = usePortal();
   const n = imgs.length;
@@ -123,8 +125,8 @@ export function FbPhotoGrid({
           tabIndex={preview ? -1 : undefined}
           aria-label={`Xem ảnh ${k + 1}`}
           onClick={() => {
-            if (!preview && postIndex !== undefined) {
-              setModal({ type: "postLightbox", postIndex, photoIndex: k });
+            if (!preview) {
+              setModal({ type: "photoLightbox", imgs, index: k, caption });
             }
           }}
         >

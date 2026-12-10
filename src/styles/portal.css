@@ -2801,3 +2801,353 @@ footer .qr {
     grid-template-columns: 90px minmax(0, 1fr);
   }
 }
+
+/* ---- Full-stack extensions: Avatar images, Profile, Post Composer, Password inputs, Admin forms ---- */
+input[type="password"],
+input[type="email"],
+input[type="number"] {
+  width: 100%;
+  font-size: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  min-height: 44px;
+}
+
+.av {
+  overflow: hidden;
+}
+
+.av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.err {
+  background: var(--red2);
+  color: var(--redT);
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 10px;
+}
+
+.hint-box {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.hint-box .row {
+  margin-top: 8px;
+}
+
+/* Profile page */
+.prof-grid {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .prof-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ecard {
+  background: linear-gradient(135deg, #9f0b23 0%, #c8102e 60%, #e02441 100%);
+  color: #fff;
+  border-radius: 16px;
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(200, 16, 46, 0.22);
+}
+
+.ecard::after {
+  content: "";
+  position: absolute;
+  right: -36px;
+  top: -36px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: rgba(242, 183, 5, 0.18);
+  pointer-events: none;
+}
+
+.ecard-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.92;
+}
+
+.ecard-badge {
+  background: var(--gold);
+  color: #1a1c22;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ecard-body {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin: 18px 0 14px;
+}
+
+.prof-av-box {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  flex: none;
+}
+
+.prof-av-box .av {
+  width: 72px;
+  height: 72px;
+  font-size: 26px;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+}
+
+.prof-av-btn {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #1a1c22;
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  cursor: pointer;
+  margin: 0;
+}
+
+.ecard-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 13px;
+}
+
+.ecard-meta small {
+  display: block;
+  opacity: 0.78;
+  font-size: 11px;
+}
+
+.stat-mini {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.stat-mini > div {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 6px;
+  text-align: center;
+}
+
+.stat-mini b {
+  display: block;
+  font-size: 20px;
+  color: var(--redT);
+  line-height: 1.1;
+}
+
+.stat-mini span {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.prof-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+/* Enhanced Post Composer */
+.composer {
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+}
+
+.composer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.composer-head select {
+  width: auto;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 14px;
+  border-radius: 999px;
+  background: var(--soft);
+}
+
+.composer-ta {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  min-height: 92px;
+  background: var(--soft);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.composer-ta:focus {
+  background: var(--card);
+  border-color: var(--blue);
+  outline: none;
+}
+
+.composer-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.composer-tags button {
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--blueT);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.composer-tags button:hover {
+  background: var(--blue2);
+}
+
+.composer-drop {
+  margin-top: 10px;
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  text-align: center;
+  color: var(--mut);
+  font-size: 14px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.composer-drop.drag {
+  border-color: var(--blue);
+  background: var(--blue2);
+  color: var(--blueT);
+}
+
+.composer-thumbs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px;
+  background: var(--soft);
+  border-top: 1px solid var(--line);
+}
+
+.composer-thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.composer-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.composer-rm {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.post-tags {
+  padding: 0 16px 8px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.post-del {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--mut);
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.post-del:hover {
+  background: var(--red2);
+  color: var(--redT);
+}
+
+.loading-box {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--mut);
+  font-weight: 600;
+}
+
+.btn.ghost {
+  background: transparent;
+}

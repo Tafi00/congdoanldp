@@ -1,15 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { usePortal } from "../context/PortalContext";
+import { MARKET_CATS, NEWS_CATS, vnd } from "../data/portalData";
 import {
-  ACTIVITIES,
-  CDCS_LIST,
-  COURSES,
-  MARKET_CATS,
-  PARTNER_SERVICES,
-  UNION_SERVICES,
-  vnd,
-} from "../data/portalData";
-import { AppleIcon, GoogleIcon, Icon } from "./Icon";
+  api,
+  uploadMediaFile,
+  type CommunityReelDto,
+  type CourseDto,
+  type JobDto,
+  type ServiceDto,
+} from "../lib/api";
+import { Avatar, Icon } from "./Icon";
 import { AiMessageList } from "./SharedCards";
 
 const TIME_SLOTS = [
@@ -22,7 +22,6 @@ const TIME_SLOTS = [
   "15:30",
   "16:30",
 ];
-const DISABLED_SLOT_IDX = new Set([1, 4]);
 
 function getUpcomingDays() {
   const now = new Date();
@@ -43,7 +42,7 @@ function AiChatModalBody() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!input.trim()) return;
-    askAi(input);
+    void askAi(input);
     setInput("");
   };
 
@@ -65,7 +64,7 @@ function AiChatModalBody() {
           "Lương làm thêm ngày lễ?",
           "Khóa học nào được giảm phí?",
         ].map((q) => (
-          <button key={q} type="button" onClick={() => askAi(q)}>
+          <button key={q} type="button" onClick={() => void askAi(q)}>
             {q}
           </button>
         ))}
@@ -86,34 +85,394 @@ function AiChatModalBody() {
         </button>
       </form>
       <p className="sm mut" style={{ margin: "6px 0 0" }}>
-        AI có thể nhầm. Việc quan trọng hãy hỏi cán bộ.
+        AI trả lời từ dữ liệu PostgreSQL hiện hành. Việc quan trọng hãy hỏi cán
+        bộ.
       </p>
     </div>
   );
 }
 
-function BookModalBody({ serviceId }: { serviceId: string }) {
-  const { closeModal, setModal } = usePortal();
-  const days = getUpcomingDays();
-  const [selectedDay, setSelectedDay] = useState(days[0].label);
-  const [selectedSlot, setSelectedSlot] = useState("");
-  const [note, setNote] = useState("");
+function AuthModalBody({ initialMode }: { initialMode: "login" | "register" }) {
+  const { closeModal, setAuthSession, setModal, showToast, unionUnits } =
+    usePortal();
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
+  const [fullName, setFullName] = useState("");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [unionUnit, setUnionUnit] = useState("");
+  const [memberCardNo, setMemberCardNo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const isUnion = serviceId.startsWith("c");
-  const idx = Number(serviceId.slice(1));
-  const unionSvc = isUnion ? UNION_SERVICES[idx] : undefined;
-  const partnerSvc = !isUnion ? PARTNER_SERVICES[idx] : undefined;
-  const name = unionSvc?.n ?? partnerSvc?.n ?? "Dịch vụ";
-  const subtitle = unionSvc
-    ? unionSvc.x
-    : partnerSvc
-      ? `${partnerSvc.c} · ${partnerSvc.f}`
-      : "";
+  useEffect(() => {
+    setMode(initialMode);
+    setError("");
+  }, [initialMode]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (mode === "register" && password !== confirmPassword) {
+      setError("Mật khẩu xác nhận không khớp");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (mode === "login") {
+        const res = await api.login({ identifier, password });
+        setAuthSession(res.token, res.user);
+        closeModal();
+        showToast(`Chào mừng trở lại, ${res.user.fullName}!`);
+      } else {
+        const res = await api.register({
+          fullName,
+          identifier,
+          password,
+          unionUnit: unionUnit || undefined,
+          memberCardNo: memberCardNo || undefined,
+        });
+        setAuthSession(res.token, res.user);
+        showToast("Đăng ký tài khoản thành công!");
+        setModal({ type: "verify" });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Thao tác thất bại");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <>
-      <h2>{name}</h2>
-      <p className="mut sm">{subtitle}</p>
+      <h2>
+        {mode === "register" ? "Đăng ký tài khoản đoàn viên" : "Đăng nhập"}
+      </h2>
+      <p className="mut sm">
+        {mode === "register"
+          ? "Tài khoản lưu trực tiếp trên hệ thống PostgreSQL. Sau khi đăng ký bạn có thể cập nhật hồ sơ và xác thực đoàn viên."
+          : "Đăng nhập bằng số điện thoại, email hoặc tên tài khoản cán bộ."}
+      </p>
+
+      <form onSubmit={handleSubmit}>
+        {mode === "register" && (
+          <>
+            <label htmlFor="auth-name">Họ và tên *</label>
+            <input
+              id="auth-name"
+              type="text"
+              required
+              placeholder="Ví dụ: Nguyễn Văn An"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+            />
+          </>
+        )}
+
+        <label htmlFor="auth-id">
+          {mode === "register"
+            ? "Số điện thoại hoặc email *"
+            : "Số điện thoại, email hoặc tên đăng nhập *"}
+        </label>
+        <input
+          id="auth-id"
+          type="text"
+          required
+          autoComplete="username"
+          placeholder="0901234567 hoặc email@domain.vn"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+        />
+
+        <label htmlFor="auth-pw">Mật khẩu *</label>
+        <input
+          id="auth-pw"
+          type="password"
+          required
+          minLength={6}
+          autoComplete={mode === "login" ? "current-password" : "new-password"}
+          placeholder="Tối thiểu 6 ký tự"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+
+        {mode === "register" && (
+          <>
+            <label htmlFor="auth-pw2">Nhập lại mật khẩu *</label>
+            <input
+              id="auth-pw2"
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              placeholder="Nhập lại mật khẩu"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+
+            <div className="f2">
+              <div>
+                <label htmlFor="auth-unit">Công đoàn cơ sở</label>
+                <select
+                  id="auth-unit"
+                  value={unionUnit}
+                  onChange={(e) => setUnionUnit(e.target.value)}
+                >
+                  <option value="">Chọn CĐCS (không bắt buộc)</option>
+                  {unionUnits.map((u) => (
+                    <option key={u.id} value={u.name}>
+                      {u.name}
+                    </option>
+                  ))}
+                  <option value="Chưa có CĐCS (đoàn viên tự do)">
+                    Chưa có CĐCS (đoàn viên tự do)
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="auth-card">Số thẻ đoàn viên</label>
+                <input
+                  id="auth-card"
+                  type="text"
+                  placeholder="CD-SG-..."
+                  value={memberCardNo}
+                  onChange={(e) => setMemberCardNo(e.target.value)}
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {error && <div className="err">{error}</div>}
+
+        <button
+          className="btn r"
+          style={{ width: "100%", marginTop: 14 }}
+          type="submit"
+          disabled={busy}
+        >
+          {busy
+            ? "Đang xử lý…"
+            : mode === "register"
+              ? "Tạo tài khoản"
+              : "Đăng nhập"}
+        </button>
+      </form>
+
+      {mode === "login" && (
+        <div className="hint-box">
+          <b>Tài khoản đoàn viên mẫu (DB thật):</b>
+          <div className="row">
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                setIdentifier("0901234567");
+                setPassword("CongDoan@2026");
+              }}
+            >
+              Điền nhanh: Nguyễn Thị Lan (Đoàn viên)
+            </button>
+          </div>
+        </div>
+      )}
+
+      <p className="sm" style={{ textAlign: "center", marginTop: 14 }}>
+        {mode === "register" ? (
+          <>
+            Đã có tài khoản?{" "}
+            <a
+              href="#login"
+              style={{ color: "var(--redT)", fontWeight: 600 }}
+              onClick={(e) => {
+                e.preventDefault();
+                setMode("login");
+                setError("");
+              }}
+            >
+              Đăng nhập
+            </a>
+          </>
+        ) : (
+          <>
+            Chưa có tài khoản?{" "}
+            <a
+              href="#register"
+              style={{ color: "var(--redT)", fontWeight: 600 }}
+              onClick={(e) => {
+                e.preventDefault();
+                setMode("register");
+                setError("");
+              }}
+            >
+              Đăng ký ngay
+            </a>
+          </>
+        )}
+      </p>
+    </>
+  );
+}
+
+function VerifyModalBody() {
+  const { closeModal, setUser, showToast, unionUnits, user } = usePortal();
+  const [fullName, setFullName] = useState(user?.fullName ?? "");
+  const [unionUnit, setUnionUnit] = useState(user?.unionUnit ?? "");
+  const [memberCardNo, setMemberCardNo] = useState(user?.memberCardNo ?? "");
+  const [docUrl, setDocUrl] = useState(user?.verificationDocUrl ?? "");
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.verifyMember({
+        fullName,
+        unionUnit,
+        memberCardNo,
+        verificationDocUrl: docUrl,
+      });
+      setUser(res.user);
+      closeModal();
+      showToast("Đã gửi hồ sơ xác thực đoàn viên tới cán bộ CĐCS");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể gửi xác thực");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2>Xác thực đoàn viên</h2>
+      <p className="mut sm">
+        Gửi thông tin CĐCS và ảnh thẻ đoàn viên/CCCD để cán bộ xác thực chính
+        thức. Bạn có thể bỏ qua và cập nhật sau trong trang Hồ sơ cá nhân.
+      </p>
+      <form onSubmit={handleSubmit}>
+        <label htmlFor="ver-name">Họ và tên *</label>
+        <input
+          id="ver-name"
+          type="text"
+          required
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+        />
+        <label htmlFor="ver-unit">Công đoàn cơ sở *</label>
+        <select
+          id="ver-unit"
+          required
+          value={unionUnit}
+          onChange={(e) => setUnionUnit(e.target.value)}
+        >
+          <option value="">Chọn CĐCS của bạn</option>
+          {unionUnits.map((u) => (
+            <option key={u.id} value={u.name}>
+              {u.name}
+            </option>
+          ))}
+          <option value="Chưa có CĐCS (đoàn viên tự do)">
+            Chưa có CĐCS (đoàn viên tự do)
+          </option>
+        </select>
+        <label htmlFor="ver-card">Số thẻ đoàn viên</label>
+        <input
+          id="ver-card"
+          type="text"
+          placeholder="Có thể bỏ trống nếu chưa có thẻ"
+          value={memberCardNo}
+          onChange={(e) => setMemberCardNo(e.target.value)}
+        />
+        <label htmlFor="ver-file">Ảnh thẻ đoàn viên hoặc CCCD</label>
+        <input
+          id="ver-file"
+          type="file"
+          accept="image/*,.pdf"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            setUploading(true);
+            try {
+              const up = await uploadMediaFile(file);
+              setDocUrl(up.url);
+              showToast("Đã tải ảnh giấy tờ lên hệ thống");
+            } catch (err) {
+              setError(
+                err instanceof Error ? err.message : "Không thể tải tệp",
+              );
+            } finally {
+              setUploading(false);
+            }
+          }}
+        />
+        {docUrl && (
+          <p className="sm ok" style={{ marginTop: 6 }}>
+            ✓ Đã đính kèm tệp xác thực
+          </p>
+        )}
+        {error && <div className="err">{error}</div>}
+        <div className="row sp" style={{ marginTop: 14 }}>
+          <button type="button" className="btn" onClick={closeModal}>
+            Để sau
+          </button>
+          <button className="btn r" type="submit" disabled={busy || uploading}>
+            {uploading ? "Đang tải tệp…" : busy ? "Đang gửi…" : "Gửi xác thực"}
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+function BookModalBody({ service }: { service: ServiceDto }) {
+  const { closeModal, setModal, showToast } = usePortal();
+  const days = getUpcomingDays();
+  const [selectedDay, setSelectedDay] = useState(days[0].label);
+  const [selectedSlot, setSelectedSlot] = useState("");
+  const [bookedSlots, setBookedSlots] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setSelectedSlot("");
+    void api
+      .getBookedSlots(service.id, selectedDay)
+      .then((res) => setBookedSlots(res.bookedSlots))
+      .catch(() => setBookedSlots([]));
+  }, [service.id, selectedDay]);
+
+  const handleConfirm = async () => {
+    if (!selectedSlot) return;
+    setBusy(true);
+    try {
+      const res = await api.bookService(service.id, {
+        bookingDate: selectedDay,
+        timeSlot: selectedSlot,
+        note,
+      });
+      setModal({
+        type: "bookDone",
+        serviceName: res.serviceName,
+        day: res.day,
+        slot: res.slot,
+        code: res.code,
+      });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không thể đặt lịch");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2>{service.n}</h2>
+      <p className="mut sm">
+        {service.x || `${service.c} · ${service.f}`}
+      </p>
       <label>Chọn ngày</label>
       <div className="days">
         {days.map((d) => (
@@ -128,19 +487,22 @@ function BookModalBody({ serviceId }: { serviceId: string }) {
           </button>
         ))}
       </div>
-      <label>Chọn giờ (giờ gạch là đã kín)</label>
+      <label>Chọn giờ (giờ gạch là đã có người đặt)</label>
       <div className="slots">
-        {TIME_SLOTS.map((h, i) => (
-          <button
-            key={h}
-            type="button"
-            disabled={DISABLED_SLOT_IDX.has(i)}
-            className={selectedSlot === h ? "on" : undefined}
-            onClick={() => setSelectedSlot(h)}
-          >
-            {h}
-          </button>
-        ))}
+        {TIME_SLOTS.map((h) => {
+          const isBooked = bookedSlots.includes(h);
+          return (
+            <button
+              key={h}
+              type="button"
+              disabled={isBooked}
+              className={selectedSlot === h ? "on" : undefined}
+              onClick={() => setSelectedSlot(h)}
+            >
+              {h}
+            </button>
+          );
+        })}
       </div>
       <label htmlFor="bn">Ghi chú</label>
       <input
@@ -156,8 +518,8 @@ function BookModalBody({ serviceId }: { serviceId: string }) {
       >
         <Icon name="info" size={18} />
         <span className="sm">
-          Thanh toán trực tiếp tại nơi cung cấp dịch vụ. Ứng dụng không thu
-          tiền.
+          Thanh toán trực tiếp tại nơi cung cấp dịch vụ. Lịch đặt được lưu trên
+          hệ thống.
         </span>
       </div>
       <div className="row sp" style={{ marginTop: 16 }}>
@@ -167,80 +529,97 @@ function BookModalBody({ serviceId }: { serviceId: string }) {
         <button
           type="button"
           className="btn b"
-          disabled={!selectedSlot}
-          onClick={() =>
-            setModal({
-              type: "bookDone",
-              serviceName: name,
-              day: selectedDay,
-              slot: selectedSlot,
-              code: `DV-${Math.floor(1000 + Math.random() * 9000)}`,
-            })
-          }
+          disabled={!selectedSlot || busy}
+          onClick={() => void handleConfirm()}
         >
-          Xác nhận đặt lịch
+          {busy ? "Đang đặt…" : "Xác nhận đặt lịch"}
         </button>
       </div>
     </>
   );
 }
 
-function NewReelModalBody() {
-  const { closeModal, currentPage, goTo, setFtab, setReels, showToast, user } =
-    usePortal();
-  const [previewUrl, setPreviewUrl] = useState("");
+function NewReelModalBody({ onCreated }: { onCreated?: () => void }) {
+  const { closeModal, currentPage, goTo, setFtab, showToast } = usePortal();
+  const [mediaUrl, setMediaUrl] = useState("");
   const [isVideo, setIsVideo] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [caption, setCaption] = useState("");
+  const [hashtag, setHashtag] = useState("");
+  const [groupName, setGroupName] = useState("Tất cả đoàn viên phường");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleFile = async (file: File) => {
+    setUploading(true);
+    setError("");
+    try {
+      const up = await uploadMediaFile(file);
+      setMediaUrl(up.url);
+      setIsVideo(up.isVideo);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể tải tệp lên");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!previewUrl) {
-      showToast("Chọn ảnh hoặc video trước");
+    if (!mediaUrl) {
+      setError("Vui lòng chọn ảnh hoặc video trước");
       return;
     }
-    setReels((prev) => [
-      {
-        a: user?.name ?? "Nguyễn Thị Lan",
-        c: user?.cd ? `CĐCS ${user.cd}` : "CĐCS Bệnh viện Q.1",
-        x: caption.trim() || "Hoạt động mới",
-        src: previewUrl,
-        isV: isVideo,
-        l: 0,
-        cm: [],
-      },
-      ...prev,
-    ]);
-    setFtab("reel");
-    closeModal();
-    if (currentPage !== "bang-tin") {
-      goTo("bang-tin");
+    setBusy(true);
+    setError("");
+    try {
+      const created = await api.createReel({
+        caption: caption.trim() || "Hoạt động công đoàn mới",
+        hashtag: hashtag.trim(),
+        groupName,
+        mediaUrl,
+        isVideo,
+      });
+      setFtab("reel");
+      closeModal();
+      onCreated?.();
+      if (currentPage !== "bang-tin") goTo("bang-tin");
+      showToast(
+        created.status === "approved"
+          ? "Đã đăng video/ảnh lên Bảng tin!"
+          : "Đã gửi video/ảnh. Bài hiện với bạn và chờ cán bộ duyệt.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể đăng bài");
+    } finally {
+      setBusy(false);
     }
-    showToast("Đã đăng. Bài hiện với mọi người sau khi cán bộ duyệt.");
   };
 
   return (
     <form onSubmit={handleSubmit}>
       <h2>Đăng video hoặc ảnh</h2>
-      <p className="mut sm">Khung dọc 9:16 như TikTok. Video tối đa 60 giây.</p>
-      <label htmlFor="rf">Chọn tệp</label>
+      <p className="mut sm">
+        Khung dọc 9:16 như TikTok. Hỗ trợ ảnh hoặc video MP4/WebM (tối đa 25MB).
+      </p>
+      <label htmlFor="rf">Chọn tệp *</label>
       <input
         type="file"
         id="rf"
-        accept="image/*,video/*"
-        required
+        accept="image/*,video/mp4,video/webm,video/quicktime"
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          setPreviewUrl(URL.createObjectURL(file));
-          setIsVideo(file.type.startsWith("video"));
+          const f = e.target.files?.[0];
+          if (f) void handleFile(f);
         }}
       />
       <div className="rprev">
-        {previewUrl ? (
+        {uploading ? (
+          <span className="sm">Đang tải lên máy chủ…</span>
+        ) : mediaUrl ? (
           isVideo ? (
-            <video src={previewUrl} autoPlay muted loop playsInline />
+            <video src={mediaUrl} autoPlay muted loop playsInline />
           ) : (
-            <img src={previewUrl} alt="" />
+            <img src={mediaUrl} alt="" />
           )
         ) : (
           <>
@@ -249,75 +628,106 @@ function NewReelModalBody() {
           </>
         )}
       </div>
-      <label htmlFor="rx">Mô tả</label>
+      <label htmlFor="rx">Mô tả *</label>
       <input
         type="text"
         id="rx"
-        placeholder="Ví dụ: Hội thao khoa Nội #DoanVienKhoe"
+        required
+        placeholder="Ví dụ: Hội thao khoa Nội cuối tuần"
         value={caption}
         onChange={(e) => setCaption(e.target.value)}
       />
-      <label htmlFor="rg">Đăng vào nhóm</label>
-      <select id="rg">
-        <option>Tất cả đoàn viên phường</option>
-        <option>CĐCS Bệnh viện Q.1</option>
-        <option>Nữ công phường</option>
-      </select>
+      <div className="f2">
+        <div>
+          <label htmlFor="rtag">Hashtag</label>
+          <input
+            type="text"
+            id="rtag"
+            placeholder="#DoanVienKhoe"
+            value={hashtag}
+            onChange={(e) => setHashtag(e.target.value)}
+          />
+        </div>
+        <div>
+          <label htmlFor="rg">Đăng vào nhóm</label>
+          <select
+            id="rg"
+            value={groupName}
+            onChange={(e) => setGroupName(e.target.value)}
+          >
+            <option>Tất cả đoàn viên phường</option>
+            <option>CĐCS Bệnh viện Q.1</option>
+            <option>Nữ công phường</option>
+            <option>CLB Chạy bộ đoàn viên</option>
+          </select>
+        </div>
+      </div>
+      {error && <div className="err">{error}</div>}
       <div className="row sp" style={{ marginTop: 16 }}>
         <button type="button" className="btn" onClick={closeModal}>
           Hủy
         </button>
-        <button className="btn b" type="submit">
-          Đăng
+        <button className="btn b" type="submit" disabled={busy || uploading}>
+          {busy ? "Đang đăng…" : "Đăng ngay"}
         </button>
       </div>
     </form>
   );
 }
 
-function ReelCommentsModalBody({ reelIndex }: { reelIndex: number }) {
-  const { closeModal, reels, setReels, user } = usePortal();
+function ReelCommentsModalBody({
+  reel: initialReel,
+  onUpdated,
+}: {
+  reel: CommunityReelDto;
+  onUpdated?: (next: CommunityReelDto) => void;
+}) {
+  const { closeModal, requireLogin, showToast } = usePortal();
+  const [reel, setReel] = useState(initialReel);
   const [comment, setComment] = useState("");
-  const reel = reels[reelIndex];
+  const [busy, setBusy] = useState(false);
 
-  if (!reel) return null;
-
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (requireLogin("Đăng nhập để bình luận")) return;
     const text = comment.trim();
     if (!text) return;
-    setReels((prev) =>
-      prev.map((item, idx) =>
-        idx === reelIndex
-          ? { ...item, cm: [...item.cm, [user?.name ?? "Nguyễn Thị Lan", text]] }
-          : item,
-      ),
-    );
-    setComment("");
+    setBusy(true);
+    try {
+      const created = await api.addReelComment(reel.id, text);
+      const next = { ...reel, comments: [...reel.comments, created] };
+      setReel(next);
+      onUpdated?.(next);
+      setComment("");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không thể gửi bình luận");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <>
-      <h2>Bình luận ({reel.cm.length})</h2>
+      <h2>Bình luận ({reel.comments.length})</h2>
       <p className="mut sm">
-        {reel.a}: {reel.x}
+        {reel.authorName}: {reel.caption}
       </p>
-      {reel.cm.length > 0 ? (
-        reel.cm.map((c, idx) => (
-          <div className="cmt" key={idx}>
-            <b>{c[0]}</b>
-            <br />
-            {c[1]}
+      {reel.comments.length > 0 ? (
+        reel.comments.map((c) => (
+          <div className="cmt" key={c.id}>
+            <div className="row sp">
+              <b>{c.authorName}</b>
+              <span className="mut" style={{ fontSize: 12 }}>
+                {c.timeLabel}
+              </span>
+            </div>
+            <div>{c.content}</div>
           </div>
         ))
       ) : (
         <p className="mut">Chưa có bình luận. Hãy là người đầu tiên!</p>
       )}
-      <form
-        className="cbox"
-        style={{ marginTop: 14 }}
-        onSubmit={handleSubmit}
-      >
+      <form className="cbox" style={{ marginTop: 14 }} onSubmit={handleSubmit}>
         <input
           type="text"
           placeholder="Viết bình luận…"
@@ -326,7 +736,7 @@ function ReelCommentsModalBody({ reelIndex }: { reelIndex: number }) {
           value={comment}
           onChange={(e) => setComment(e.target.value)}
         />
-        <button className="btn sm b" type="submit">
+        <button className="btn sm b" type="submit" disabled={busy}>
           Gửi
         </button>
       </form>
@@ -342,56 +752,353 @@ function ReelCommentsModalBody({ reelIndex }: { reelIndex: number }) {
   );
 }
 
+function CourseRegModalBody({
+  course,
+  onRegistered,
+}: {
+  course: CourseDto;
+  onRegistered?: () => void;
+}) {
+  const { closeModal, showToast, user } = usePortal();
+  const [schedule, setSchedule] = useState(course.sch[0] ?? "");
+  const [fullName, setFullName] = useState(user?.fullName ?? "");
+  const [phone, setPhone] = useState(user?.phone ?? "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const discounted = (course.fee * (100 - course.off)) / 100;
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const created = await api.registerCourse(course.id, {
+        schedule,
+        fullName,
+        phone,
+        note,
+      });
+      closeModal();
+      onRegistered?.();
+      showToast(`Đã đăng ký khóa học, mã ${created.code}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể đăng ký");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <h2>Đăng ký khóa học</h2>
+      <p>
+        <b>{course.n}</b>
+        <br />
+        <span className="mut sm">
+          Khai giảng {course.st} · {course.dur}
+        </span>
+      </p>
+      <label>Chọn lớp</label>
+      {course.sch.map((x) => (
+        <label className="ck" key={x}>
+          <input
+            type="radio"
+            name="crs"
+            value={x}
+            checked={schedule === x}
+            onChange={() => setSchedule(x)}
+          />{" "}
+          {x}
+        </label>
+      ))}
+      <label htmlFor="cr1">Họ và tên *</label>
+      <input
+        type="text"
+        id="cr1"
+        required
+        value={fullName}
+        onChange={(e) => setFullName(e.target.value)}
+      />
+      <label htmlFor="cr2">Điện thoại *</label>
+      <input
+        type="tel"
+        id="cr2"
+        required
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+      />
+      <label htmlFor="cr3">Ghi chú</label>
+      <input
+        type="text"
+        id="cr3"
+        placeholder="Ví dụ: cần xuất hóa đơn cho cơ quan"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <div
+        className="banner r"
+        style={{ margin: "14px 0 0", padding: "10px 14px" }}
+      >
+        <Icon name="info" size={18} />
+        <span className="sm">
+          Học phí {course.fee && discounted ? vnd(discounted) : "miễn phí"},
+          đóng trực tiếp tại cơ sở đào tạo vào buổi học đầu tiên.
+        </span>
+      </div>
+      {error && <div className="err">{error}</div>}
+      <div className="row sp" style={{ marginTop: 14 }}>
+        <button type="button" className="btn" onClick={closeModal}>
+          Hủy
+        </button>
+        <button className="btn r" type="submit" disabled={busy}>
+          {busy ? "Đang gửi…" : "Gửi đăng ký"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function JobApplyModalBody({
+  job,
+  onApplied,
+}: {
+  job: JobDto;
+  onApplied?: () => void;
+}) {
+  const { closeModal, showToast, user } = usePortal();
+  const [fullName, setFullName] = useState(user?.fullName ?? "");
+  const [phone, setPhone] = useState(user?.phone ?? "");
+  const [cvUrl, setCvUrl] = useState("");
+  const [intro, setIntro] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api.applyJob(job.id, { fullName, phone, cvUrl, intro });
+      closeModal();
+      onApplied?.();
+      showToast("Đã gửi hồ sơ ứng tuyển, đơn vị tuyển dụng sẽ liên hệ");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể gửi hồ sơ");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <h2>Ứng tuyển</h2>
+      <p>
+        <b>{job.t}</b>
+        <br />
+        <span className="mut sm">
+          {job.co} · {job.sal}
+        </span>
+      </p>
+      <label htmlFor="ap1">Họ và tên *</label>
+      <input
+        type="text"
+        id="ap1"
+        required
+        value={fullName}
+        onChange={(e) => setFullName(e.target.value)}
+      />
+      <label htmlFor="ap2">Điện thoại *</label>
+      <input
+        type="tel"
+        id="ap2"
+        required
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+      />
+      <label htmlFor="ap3">CV (ảnh hoặc PDF)</label>
+      <input
+        type="file"
+        id="ap3"
+        accept="image/*,.pdf"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          setUploading(true);
+          try {
+            const up = await uploadMediaFile(f);
+            setCvUrl(up.url);
+            showToast("Đã tải CV lên hệ thống");
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Lỗi tải tệp");
+          } finally {
+            setUploading(false);
+          }
+        }}
+      />
+      {cvUrl && <p className="sm ok">✓ Đã đính kèm CV</p>}
+      <label htmlFor="ap4">Giới thiệu ngắn</label>
+      <textarea
+        id="ap4"
+        placeholder="Kinh nghiệm, thời gian có thể đi làm…"
+        value={intro}
+        onChange={(e) => setIntro(e.target.value)}
+      />
+      {error && <div className="err">{error}</div>}
+      <div className="row sp" style={{ marginTop: 14 }}>
+        <button type="button" className="btn" onClick={closeModal}>
+          Hủy
+        </button>
+        <button className="btn r" type="submit" disabled={busy || uploading}>
+          {uploading ? "Đang tải CV…" : busy ? "Đang gửi…" : "Gửi hồ sơ"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function NewItemModalBody({ onCreated }: { onCreated?: () => void }) {
+  const { closeModal, showToast, user } = usePortal();
+  const [title, setTitle] = useState("");
+  const [priceLabel, setPriceLabel] = useState("");
+  const [category, setCategory] = useState(MARKET_CATS[1]);
+  const [sellerPhone, setSellerPhone] = useState(user?.phone ?? "");
+  const [imageUrl, setImageUrl] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const created = await api.createMarketItem({
+        title,
+        priceLabel,
+        category,
+        sellerPhone,
+        imageUrl,
+      });
+      closeModal();
+      onCreated?.();
+      showToast(
+        created.status === "approved"
+          ? "Đã đăng tin bán lên Chợ Công đoàn!"
+          : "Đã đăng tin. Tin hiện với bạn và chờ cán bộ duyệt.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể đăng tin");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <h2>Đăng tin bán</h2>
+      <label htmlFor="it1">Tên món hàng *</label>
+      <input
+        type="text"
+        id="it1"
+        required
+        placeholder="Ví dụ: Bánh bông lan trứng muối"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+      />
+      <div className="f2">
+        <div>
+          <label htmlFor="it2">Giá *</label>
+          <input
+            type="text"
+            id="it2"
+            required
+            placeholder="Ví dụ: 80.000đ"
+            value={priceLabel}
+            onChange={(e) => setPriceLabel(e.target.value)}
+          />
+        </div>
+        <div>
+          <label htmlFor="it3">Danh mục</label>
+          <select
+            id="it3"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            {MARKET_CATS.slice(1).map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <label htmlFor="it-phone">Số điện thoại liên hệ</label>
+      <input
+        type="tel"
+        id="it-phone"
+        placeholder="0901 234 567"
+        value={sellerPhone}
+        onChange={(e) => setSellerPhone(e.target.value)}
+      />
+      <label htmlFor="it4">Ảnh sản phẩm</label>
+      <input
+        type="file"
+        id="it4"
+        accept="image/*"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          setUploading(true);
+          try {
+            const up = await uploadMediaFile(f);
+            setImageUrl(up.url);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Lỗi tải ảnh");
+          } finally {
+            setUploading(false);
+          }
+        }}
+      />
+      {imageUrl && (
+        <div className="pv" style={{ maxHeight: 180 }}>
+          <img
+            src={imageUrl}
+            alt=""
+            style={{ width: "100%", maxHeight: 180, objectFit: "cover" }}
+          />
+        </div>
+      )}
+      <p className="mut sm">
+        Đăng tin miễn phí. Không thu phí trung gian.
+      </p>
+      {error && <div className="err">{error}</div>}
+      <div className="row sp">
+        <button type="button" className="btn" onClick={closeModal}>
+          Hủy
+        </button>
+        <button className="btn b" type="submit" disabled={busy || uploading}>
+          {uploading ? "Đang tải ảnh…" : busy ? "Đang đăng…" : "Đăng tin"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function PortalModals() {
   const {
+    activities,
     closeModal,
-    jobs,
+    goTo,
+    logout,
     modal,
-    posts,
-    setAppliedJobs,
-    setItems,
+    refreshBootstrap,
     setModal,
-    setMyCr,
-    setPins,
-    setUser,
     showToast,
     user,
   } = usePortal();
 
-  const [authId, setAuthId] = useState("");
-  const [otpVal, setOtpVal] = useState("");
-  const [verName, setVerName] = useState("");
-  const [verCd, setVerCd] = useState("");
-  const [courseSch, setCourseSch] = useState("");
-  const [itemTitle, setItemTitle] = useState("");
-  const [itemPrice, setItemPrice] = useState("");
-  const [itemCat, setItemCat] = useState(MARKET_CATS[1]);
-  const [notiTitle, setNotiTitle] = useState(
-    "Lịch nghỉ Tết Dương lịch 2027 của Văn phòng",
-  );
-  const [notiBody, setNotiBody] = useState(
-    "Văn phòng Công đoàn phường nghỉ ngày 01/01/2027, làm việc lại từ 04/01/2027.",
-  );
-  const [notiPin, setNotiPin] = useState(true);
-
-  useEffect(() => {
-    if (modal?.type === "auth" && modal.step === "verify") {
-      setVerName(modal.prefillName ?? user?.name ?? "");
-      setVerCd("");
-    }
-    if (modal?.type === "auth" && modal.step === "otp") {
-      setOtpVal("");
-    }
-    if (modal?.type === "courseReg") {
-      const c = COURSES.find((x) => x.k === modal.courseKey);
-      setCourseSch(c?.sch[0] ?? "");
-    }
-    if (modal?.type === "newItem") {
-      setItemTitle("");
-      setItemPrice("");
-      setItemCat(MARKET_CATS[1]);
-    }
-  }, [modal, user?.name]);
+  const [formBusy, setFormBusy] = useState(false);
 
   if (!modal) {
     return (
@@ -402,7 +1109,9 @@ export function PortalModals() {
   }
 
   const isWide =
-    modal.type === "postLightbox" || modal.type === "albumLightbox";
+    modal.type === "photoLightbox" ||
+    modal.type === "albumLightbox" ||
+    modal.type === "newsDetail";
 
   return (
     <div
@@ -419,350 +1128,78 @@ export function PortalModals() {
         aria-modal="true"
       >
         {modal.type === "ai" && <AiChatModalBody />}
-
-        {modal.type === "auth" && modal.step === "start" && (
-          <>
-            <h2>
-              {modal.mode === "register"
-                ? "Đăng ký tài khoản đoàn viên"
-                : "Đăng nhập"}
-            </h2>
-            <p className="mut sm">
-              {modal.mode === "register"
-                ? "Tạo tài khoản rồi xác thực đoàn viên để đăng bài, đặt dịch vụ và nhận phúc lợi."
-                : "Chào mừng trở lại Công đoàn phường Sài Gòn."}
-            </p>
-            <div className="sso">
-              <button
-                type="button"
-                className="btn apple"
-                onClick={() =>
-                  setModal({
-                    ...modal,
-                    step: "sso",
-                    provider: "Apple",
-                  })
-                }
-              >
-                <AppleIcon /> Tiếp tục với Apple
-              </button>
-              <button
-                type="button"
-                className="btn goog"
-                onClick={() =>
-                  setModal({
-                    ...modal,
-                    step: "sso",
-                    provider: "Google",
-                  })
-                }
-              >
-                <GoogleIcon /> Tiếp tục với Google
-              </button>
-            </div>
-            <div className="or">
-              <span>hoặc</span>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setModal({
-                  ...modal,
-                  step: "otp",
-                  identifier: authId.trim(),
-                });
-              }}
-            >
-              <label htmlFor="au1">Số điện thoại hoặc email</label>
-              <input
-                type="text"
-                id="au1"
-                required
-                placeholder="Ví dụ: 0901 234 567"
-                autoComplete="username"
-                value={authId}
-                onChange={(e) => setAuthId(e.target.value)}
-              />
-              <button
-                className="btn r"
-                style={{ width: "100%", marginTop: 12 }}
-                type="submit"
-              >
-                Nhận mã xác nhận
-              </button>
-            </form>
-            <p className="sm" style={{ textAlign: "center", marginTop: 14 }}>
-              {modal.mode === "register" ? (
-                <>
-                  Đã có tài khoản?{" "}
-                  <a
-                    href="#login"
-                    style={{ color: "var(--redT)", fontWeight: 600 }}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setModal({ type: "auth", mode: "login", step: "start" });
-                    }}
-                  >
-                    Đăng nhập
-                  </a>
-                </>
-              ) : (
-                <>
-                  Chưa có tài khoản?{" "}
-                  <a
-                    href="#register"
-                    style={{ color: "var(--redT)", fontWeight: 600 }}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setModal({
-                        type: "auth",
-                        mode: "register",
-                        step: "start",
-                      });
-                    }}
-                  >
-                    Đăng ký
-                  </a>
-                </>
-              )}
-            </p>
-          </>
-        )}
-
-        {modal.type === "auth" && modal.step === "sso" && (
-          <>
-            <h2>Tiếp tục với {modal.provider}</h2>
-            <p className="mut sm">
-              Bản demo mô phỏng cửa sổ chọn tài khoản của {modal.provider}.
-            </p>
-            <button
-              type="button"
-              className="acct"
-              onClick={() => {
-                if (modal.mode === "login") {
-                  setUser({
-                    name: "Nguyễn Thị Lan",
-                    cd: "Bệnh viện Q.1",
-                    verified: true,
-                  });
-                  closeModal();
-                  showToast(`Đã đăng nhập bằng ${modal.provider}`);
-                } else {
-                  setModal({
-                    type: "auth",
-                    mode: "register",
-                    step: "verify",
-                    prefillName: "Nguyễn Thị Lan",
-                  });
-                }
-              }}
-            >
-              <span className="av" style={{ background: "#0b3d91" }}>
-                L
-              </span>
-              <span>
-                <b>Nguyễn Thị Lan</b>
-                <br />
-                <span className="sm mut">
-                  lan.nguyen@
-                  {modal.provider === "Apple" ? "icloud.com" : "gmail.com"}
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="btn"
-              style={{ width: "100%", marginTop: 10 }}
-              onClick={() =>
-                setModal({ type: "auth", mode: modal.mode, step: "start" })
-              }
-            >
-              Quay lại
-            </button>
-          </>
-        )}
-
-        {modal.type === "auth" && modal.step === "otp" && (
-          <>
-            <h2>Nhập mã xác nhận</h2>
-            <p className="mut sm">
-              Mã 6 số đã gửi tới <b>{modal.identifier}</b>. Bản demo: nhập 6 số
-              bất kỳ.
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (modal.mode === "login") {
-                  setUser({
-                    name: "Nguyễn Thị Lan",
-                    cd: "Bệnh viện Q.1",
-                    verified: true,
-                  });
-                  closeModal();
-                  showToast("Đăng nhập thành công");
-                } else {
-                  setModal({
-                    type: "auth",
-                    mode: "register",
-                    step: "verify",
-                    prefillName: "",
-                  });
-                }
-              }}
-            >
-              <input
-                type="text"
-                id="otp"
-                inputMode="numeric"
-                maxLength={6}
-                required
-                placeholder="______"
-                value={otpVal}
-                onChange={(e) => setOtpVal(e.target.value)}
-                style={{
-                  fontSize: 24,
-                  letterSpacing: "0.4em",
-                  textAlign: "center",
-                }}
-              />
-              <button
-                className="btn r"
-                style={{ width: "100%", marginTop: 12 }}
-                type="submit"
-              >
-                Xác nhận
-              </button>
-            </form>
-          </>
-        )}
-
-        {modal.type === "auth" && modal.step === "verify" && (
-          <>
-            <h2>Xác thực đoàn viên</h2>
-            <p className="mut sm">
-              Chỉ đoàn viên đã xác thực mới đăng bài, đăng tin Chợ và gửi đề
-              nghị phúc lợi. Cán bộ CĐCS sẽ đối chiếu thông tin.
-            </p>
-            <div className="steps">
-              <span className="on">1. Tài khoản</span>
-              <span className="on">2. Đoàn viên</span>
-              <span>3. Hoàn tất</span>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setUser({
-                  name: verName.trim() || "Đoàn viên",
-                  cd: verCd || "Bệnh viện Q.1",
-                  verified: true,
-                });
-                setModal({ type: "auth", mode: "register", step: "done" });
-              }}
-            >
-              <label htmlFor="v1">Họ và tên</label>
-              <input
-                type="text"
-                id="v1"
-                required
-                value={verName}
-                onChange={(e) => setVerName(e.target.value)}
-              />
-              <label htmlFor="v2">Công đoàn cơ sở</label>
-              <select
-                id="v2"
-                required
-                value={verCd}
-                onChange={(e) => setVerCd(e.target.value)}
-              >
-                <option value="">Chọn CĐCS của bạn</option>
-                {CDCS_LIST.map((c) => (
-                  <option key={c[0]} value={c[0]}>
-                    {c[0]}
-                  </option>
-                ))}
-                <option value="Chưa có CĐCS (đoàn viên tự do)">
-                  Chưa có CĐCS (đoàn viên tự do)
-                </option>
-              </select>
-              <label htmlFor="v3">Số thẻ đoàn viên</label>
-              <input
-                type="text"
-                id="v3"
-                placeholder="Có thể bỏ trống nếu chưa có thẻ"
-              />
-              <label htmlFor="v4">
-                Ảnh thẻ đoàn viên hoặc CCCD (không bắt buộc)
-              </label>
-              <input type="file" id="v4" accept="image/*" />
-              <label className="ck">
-                <input type="checkbox" required /> Tôi đồng ý với quy định sử
-                dụng và chính sách bảo vệ dữ liệu cá nhân
-              </label>
-              <button className="btn r" style={{ width: "100%" }} type="submit">
-                Gửi xác thực
-              </button>
-            </form>
-          </>
-        )}
-
-        {modal.type === "auth" && modal.step === "done" && user && (
-          <div style={{ textAlign: "center" }}>
-            <div className="ok">
-              <Icon name="check" size={48} />
-            </div>
-            <h2>Xác thực thành công</h2>
-            <p>
-              Chào <b>{user.name}</b>, bạn đã là đoàn viên đã xác thực của{" "}
-              <b>{user.cd}</b>.
-            </p>
-            <p className="mut sm">
-              Bản demo duyệt ngay. Thực tế cán bộ CĐCS duyệt trong 1–2 ngày làm
-              việc.
-            </p>
-            <button type="button" className="btn r" onClick={closeModal}>
-              Bắt đầu
-            </button>
-          </div>
-        )}
+        {modal.type === "auth" && <AuthModalBody initialMode={modal.mode} />}
+        {modal.type === "verify" && <VerifyModalBody />}
 
         {modal.type === "umenu" && user && (
           <>
-            <h2>{user.name}</h2>
-            <p className="mut">
-              {user.verified
-                ? `Đoàn viên đã xác thực · ${user.cd}`
-                : "Chưa xác thực đoàn viên"}
-            </p>
+            <div className="row" style={{ gap: 14, marginBottom: 12 }}>
+              <Avatar
+                name={user.fullName}
+                src={user.avatarUrl}
+                bg={user.role === "admin" ? "#c8102e" : "#0b3d91"}
+                size={56}
+              />
+              <div>
+                <h2 style={{ margin: 0 }}>{user.fullName}</h2>
+                <p className="mut sm" style={{ margin: "2px 0 0" }}>
+                  {user.verified
+                    ? `Đoàn viên đã xác thực · ${user.unionUnit}`
+                    : `${user.unionUnit}`}
+                </p>
+                {user.role === "admin" || user.role === "officer" ? (
+                  <span className="tag" style={{ marginTop: 4 }}>
+                    Cán bộ quản trị
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn b"
+              style={{ width: "100%", marginBottom: 8 }}
+              onClick={() => {
+                closeModal();
+                goTo("ho-so");
+              }}
+            >
+              Mở Hồ sơ cá nhân &amp; Thẻ đoàn viên
+            </button>
             {!user.verified && (
               <button
                 type="button"
                 className="btn r"
                 style={{ width: "100%", marginBottom: 8 }}
-                onClick={() =>
-                  setModal({ type: "auth", mode: "register", step: "verify" })
-                }
+                onClick={() => setModal({ type: "verify" })}
               >
-                Xác thực đoàn viên
+                Gửi xác thực đoàn viên
+              </button>
+            )}
+            {(user.role === "admin" || user.role === "officer") && (
+              <button
+                type="button"
+                className="btn"
+                style={{ width: "100%", marginBottom: 8 }}
+                onClick={() => {
+                  closeModal();
+                  goTo("quan-tri");
+                }}
+              >
+                Trang Quản trị Cán bộ
               </button>
             )}
             <button
               type="button"
               className="btn"
               style={{ width: "100%" }}
-              onClick={() => {
-                setUser(null);
-                closeModal();
-                showToast("Đã đăng xuất");
-              }}
+              onClick={logout}
             >
               Đăng xuất
             </button>
           </>
         )}
 
-        {modal.type === "book" && (
-          <BookModalBody serviceId={modal.serviceId} />
-        )}
+        {modal.type === "book" && <BookModalBody service={modal.service} />}
 
         {modal.type === "bookDone" && (
           <div style={{ textAlign: "center" }}>
@@ -779,7 +1216,7 @@ export function PortalModals() {
               Mã đặt lịch <span className="code">{modal.code}</span>
             </p>
             <p className="mut sm">
-              Thanh toán tại chỗ. Bạn sẽ nhận nhắc lịch qua app trước 2 giờ.
+              Thanh toán tại chỗ. Lịch hẹn đã được lưu vào Hồ sơ của bạn.
             </p>
             <button type="button" className="btn b" onClick={closeModal}>
               Xong
@@ -787,175 +1224,118 @@ export function PortalModals() {
           </div>
         )}
 
-        {modal.type === "courseReg" &&
-          (() => {
-            const c = COURSES.find((x) => x.k === modal.courseKey);
-            if (!c) return null;
-            const discounted = (c.fee * (100 - c.off)) / 100;
-            return (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const code = `KH-${Math.floor(1000 + Math.random() * 9000)}`;
-                  setMyCr((prev) => [
-                    ...prev,
-                    { k: c.k, sch: courseSch || c.sch[0], code },
-                  ]);
-                  closeModal();
-                  showToast(`Đã đăng ký khóa học, mã ${code}`);
-                }}
-              >
-                <h2>Đăng ký khóa học</h2>
-                <p>
-                  <b>{c.n}</b>
-                  <br />
-                  <span className="mut sm">
-                    Khai giảng {c.st} · {c.dur}
-                  </span>
-                </p>
-                <label>Chọn lớp</label>
-                {c.sch.map((x) => (
-                  <label className="ck" key={x}>
-                    <input
-                      type="radio"
-                      name="crs"
-                      value={x}
-                      checked={(courseSch || c.sch[0]) === x}
-                      onChange={() => setCourseSch(x)}
-                    />{" "}
-                    {x}
-                  </label>
-                ))}
-                <label htmlFor="cr1">Họ và tên</label>
-                <input
-                  type="text"
-                  id="cr1"
-                  required
-                  defaultValue={user?.name ?? ""}
-                />
-                <label htmlFor="cr2">Điện thoại</label>
-                <input type="tel" id="cr2" required />
-                <label htmlFor="cr3">Ghi chú</label>
-                <input
-                  type="text"
-                  id="cr3"
-                  placeholder="Ví dụ: cần xuất hóa đơn cho cơ quan"
-                />
-                <div
-                  className="banner r"
-                  style={{ margin: "14px 0 0", padding: "10px 14px" }}
-                >
-                  <Icon name="info" size={18} />
-                  <span className="sm">
-                    Học phí {c.fee && discounted ? vnd(discounted) : "miễn phí"}
-                    , đóng trực tiếp tại cơ sở đào tạo vào buổi học đầu tiên.
-                  </span>
-                </div>
-                <div className="row sp" style={{ marginTop: 14 }}>
-                  <button type="button" className="btn" onClick={closeModal}>
-                    Hủy
-                  </button>
-                  <button className="btn r" type="submit">
-                    Gửi đăng ký
-                  </button>
-                </div>
-              </form>
-            );
-          })()}
+        {modal.type === "courseReg" && (
+          <CourseRegModalBody
+            course={modal.course}
+            onRegistered={modal.onRegistered}
+          />
+        )}
 
-        {modal.type === "jobApply" &&
-          (() => {
-            const j = jobs.find((x) => x.k === modal.jobKey);
-            if (!j) return null;
-            return (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setAppliedJobs((prev) => ({ ...prev, [j.k]: true }));
-                  closeModal();
-                  showToast("Đã gửi hồ sơ, đơn vị tuyển dụng sẽ liên hệ");
-                }}
-              >
-                <h2>Ứng tuyển</h2>
-                <p>
-                  <b>{j.t}</b>
-                  <br />
-                  <span className="mut sm">
-                    {j.co} · {j.sal}
-                  </span>
-                </p>
-                <label htmlFor="ap1">Họ và tên</label>
-                <input
-                  type="text"
-                  id="ap1"
-                  required
-                  defaultValue={user?.name ?? ""}
-                />
-                <label htmlFor="ap2">Điện thoại</label>
-                <input type="tel" id="ap2" required />
-                <label htmlFor="ap3">CV (ảnh hoặc PDF)</label>
-                <input type="file" id="ap3" />
-                <label htmlFor="ap4">Giới thiệu ngắn</label>
-                <textarea
-                  id="ap4"
-                  placeholder="Kinh nghiệm, thời gian có thể đi làm…"
-                />
-                <div className="row sp" style={{ marginTop: 14 }}>
-                  <button type="button" className="btn" onClick={closeModal}>
-                    Hủy
-                  </button>
-                  <button className="btn r" type="submit">
-                    Gửi hồ sơ
-                  </button>
-                </div>
-              </form>
-            );
-          })()}
+        {modal.type === "jobApply" && (
+          <JobApplyModalBody job={modal.job} onApplied={modal.onApplied} />
+        )}
 
         {modal.type === "postJob" && (
-          <>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setFormBusy(true);
+              try {
+                await api.createJob({
+                  title: String(fd.get("title") ?? ""),
+                  company: String(fd.get("company") ?? ""),
+                  salary: String(fd.get("salary") ?? ""),
+                  category: String(fd.get("category") ?? "Dịch vụ"),
+                });
+                closeModal();
+                modal.onCreated?.();
+                showToast("Đã gửi tin tuyển dụng tới hàng chờ duyệt");
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Không thể gửi tin",
+                );
+              } finally {
+                setFormBusy(false);
+              }
+            }}
+          >
             <h2>Đăng tin tuyển dụng</h2>
             <p className="mut sm">
               Doanh nghiệp, CĐCS hoặc đoàn viên đăng miễn phí. Tin được cán bộ
               duyệt trước khi hiển thị.
             </p>
-            <label htmlFor="pj1">Vị trí</label>
-            <input type="text" id="pj1" />
-            <label htmlFor="pj2">Đơn vị tuyển</label>
-            <input type="text" id="pj2" />
-            <label htmlFor="pj3">Mức lương</label>
-            <input type="text" id="pj3" />
+            <label htmlFor="pj1">Vị trí *</label>
+            <input type="text" id="pj1" name="title" required />
+            <label htmlFor="pj2">Đơn vị tuyển *</label>
+            <input type="text" id="pj2" name="company" required />
+            <div className="f2">
+              <div>
+                <label htmlFor="pj3">Mức lương *</label>
+                <input
+                  type="text"
+                  id="pj3"
+                  name="salary"
+                  required
+                  placeholder="9 – 12 triệu"
+                />
+              </div>
+              <div>
+                <label htmlFor="pj4">Nhóm ngành</label>
+                <select id="pj4" name="category">
+                  <option>Dịch vụ</option>
+                  <option>Văn phòng</option>
+                  <option>Lao động phổ thông</option>
+                  <option>Y tế</option>
+                  <option>Giáo dục</option>
+                </select>
+              </div>
+            </div>
             <div className="row sp" style={{ marginTop: 14 }}>
               <button type="button" className="btn" onClick={closeModal}>
                 Hủy
               </button>
-              <button
-                type="button"
-                className="btn r"
-                onClick={() => {
-                  closeModal();
-                  showToast("Đã gửi đăng ký, cán bộ sẽ liên hệ trong 3 ngày");
-                }}
-              >
-                Gửi duyệt
+              <button className="btn r" type="submit" disabled={formBusy}>
+                {formBusy ? "Đang gửi…" : "Gửi duyệt"}
               </button>
             </div>
-          </>
+          </form>
         )}
 
         {modal.type === "sponsor" && (
-          <>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setFormBusy(true);
+              try {
+                await api.submitSponsor({
+                  orgName: String(fd.get("orgName") ?? ""),
+                  contactInfo: String(fd.get("contactInfo") ?? ""),
+                  supportType: String(fd.get("supportType") ?? ""),
+                });
+                closeModal();
+                showToast("Đã ghi nhận đăng ký tài trợ, cán bộ sẽ liên hệ sớm");
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Không thể gửi đăng ký",
+                );
+              } finally {
+                setFormBusy(false);
+              }
+            }}
+          >
             <h2>Trở thành nhà tài trợ</h2>
             <p className="mut">
               Doanh nghiệp, cửa hàng muốn đồng hành chăm lo cho đoàn viên để lại
               thông tin, Văn phòng Công đoàn phường sẽ liên hệ.
             </p>
-            <label htmlFor="sp1">Tên đơn vị</label>
-            <input type="text" id="sp1" />
-            <label htmlFor="sp2">Người liên hệ và số điện thoại</label>
-            <input type="text" id="sp2" />
+            <label htmlFor="sp1">Tên đơn vị *</label>
+            <input type="text" id="sp1" name="orgName" required />
+            <label htmlFor="sp2">Người liên hệ và số điện thoại *</label>
+            <input type="text" id="sp2" name="contactInfo" required />
             <label htmlFor="sp3">Hình thức</label>
-            <select id="sp3">
+            <select id="sp3" name="supportType">
               <option>Tài trợ chương trình (Tết, Mái ấm…)</option>
               <option>Ưu đãi giảm giá cho đoàn viên</option>
               <option>Hiện vật, quà tặng</option>
@@ -964,115 +1344,67 @@ export function PortalModals() {
               <button type="button" className="btn" onClick={closeModal}>
                 Hủy
               </button>
-              <button
-                type="button"
-                className="btn r"
-                onClick={() => {
-                  closeModal();
-                  showToast("Đã gửi đăng ký, cán bộ sẽ liên hệ trong 3 ngày");
-                }}
-              >
+              <button className="btn r" type="submit" disabled={formBusy}>
                 Gửi đăng ký
               </button>
             </div>
-          </>
+          </form>
         )}
 
         {modal.type === "nominate" && (
-          <>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setFormBusy(true);
+              try {
+                await api.submitNomination({
+                  nomineeName: String(fd.get("nomineeName") ?? ""),
+                  unionUnit: String(fd.get("unionUnit") ?? ""),
+                  achievement: String(fd.get("achievement") ?? ""),
+                });
+                closeModal();
+                showToast("Đã gửi đề cử đoàn viên nêu gương thành công");
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Không thể gửi đề cử",
+                );
+              } finally {
+                setFormBusy(false);
+              }
+            }}
+          >
             <h2>Giới thiệu đoàn viên nêu gương</h2>
-            <label htmlFor="nm1">Họ tên đoàn viên</label>
-            <input type="text" id="nm1" />
-            <label htmlFor="nm2">Đơn vị</label>
-            <input type="text" id="nm2" />
-            <label htmlFor="nm3">Việc làm, thành tích</label>
-            <textarea id="nm3" />
+            <label htmlFor="nm1">Họ tên đoàn viên *</label>
+            <input type="text" id="nm1" name="nomineeName" required />
+            <label htmlFor="nm2">Đơn vị *</label>
+            <input type="text" id="nm2" name="unionUnit" required />
+            <label htmlFor="nm3">Việc làm, thành tích *</label>
+            <textarea id="nm3" name="achievement" required />
             <div className="row sp" style={{ marginTop: 14 }}>
               <button type="button" className="btn" onClick={closeModal}>
                 Hủy
               </button>
-              <button
-                type="button"
-                className="btn r"
-                onClick={() => {
-                  closeModal();
-                  showToast("Đã gửi đăng ký, cán bộ sẽ liên hệ trong 3 ngày");
-                }}
-              >
+              <button className="btn r" type="submit" disabled={formBusy}>
                 Gửi giới thiệu
               </button>
             </div>
-          </>
+          </form>
         )}
 
-        {modal.type === "newReel" && <NewReelModalBody />}
+        {modal.type === "newReel" && (
+          <NewReelModalBody onCreated={modal.onCreated} />
+        )}
 
         {modal.type === "reelComments" && (
-          <ReelCommentsModalBody reelIndex={modal.reelIndex} />
+          <ReelCommentsModalBody
+            reel={modal.reel}
+            onUpdated={modal.onUpdated}
+          />
         )}
 
         {modal.type === "newItem" && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setItems((prev) => [
-                {
-                  t: itemTitle,
-                  p: itemPrice,
-                  c: itemCat,
-                  s: user?.name ?? "Nguyễn Thị Lan",
-                  u: user?.cd ?? "Bệnh viện Q.1",
-                  h: 100,
-                },
-                ...prev,
-              ]);
-              closeModal();
-              showToast("Đã đăng tin. Tin sẽ hiện công khai sau khi được duyệt.");
-            }}
-          >
-            <h2>Đăng tin bán</h2>
-            <label htmlFor="it1">Tên món hàng</label>
-            <input
-              type="text"
-              id="it1"
-              required
-              placeholder="Ví dụ: Bánh bông lan trứng muối"
-              value={itemTitle}
-              onChange={(e) => setItemTitle(e.target.value)}
-            />
-            <label htmlFor="it2">Giá</label>
-            <input
-              type="text"
-              id="it2"
-              required
-              placeholder="Ví dụ: 80.000đ"
-              value={itemPrice}
-              onChange={(e) => setItemPrice(e.target.value)}
-            />
-            <label htmlFor="it3">Danh mục</label>
-            <select
-              id="it3"
-              value={itemCat}
-              onChange={(e) => setItemCat(e.target.value)}
-            >
-              {MARKET_CATS.slice(1).map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-            <label htmlFor="it4">Ảnh</label>
-            <input type="file" id="it4" accept="image/*" />
-            <p className="mut sm">
-              Đăng tin miễn phí. Tin được cán bộ duyệt trước khi hiện công khai.
-            </p>
-            <div className="row sp">
-              <button type="button" className="btn" onClick={closeModal}>
-                Hủy
-              </button>
-              <button className="btn b" type="submit">
-                Đăng tin
-              </button>
-            </div>
-          </form>
+          <NewItemModalBody onCreated={modal.onCreated} />
         )}
 
         {modal.type === "contactSeller" && (
@@ -1090,31 +1422,24 @@ export function PortalModals() {
                 marginTop: 16,
               }}
             >
-              <button
-                type="button"
+              <a
                 className="btn b"
-                onClick={() => {
-                  closeModal();
-                  showToast("Đã mở cuộc trò chuyện với người bán");
-                }}
+                href={`tel:${modal.phone.replace(/\s+/g, "")}`}
               >
-                <Icon name="chat" size={18} /> Nhắn tin trong app
-              </button>
+                <Icon name="chat" size={18} /> Gọi {modal.phone}
+              </a>
               <button
                 type="button"
                 className="btn"
                 onClick={() => {
-                  closeModal();
-                  showToast("Đã mở liên kết Zalo (bản demo)");
+                  void navigator.clipboard?.writeText(modal.phone);
+                  showToast(`Đã sao chép số ${modal.phone}`);
                 }}
               >
-                Mở Zalo
+                Sao chép SĐT
               </button>
             </div>
-            <p className="sm" style={{ marginTop: 14 }}>
-              Điện thoại: <b>0909 000 111</b> (số mẫu)
-            </p>
-            <p className="mut sm">
+            <p className="mut sm" style={{ marginTop: 14 }}>
               Lưu ý: kiểm tra hàng trước khi thanh toán. Báo cáo tin vi phạm cho
               cán bộ duyệt bài.
             </p>
@@ -1130,125 +1455,316 @@ export function PortalModals() {
         )}
 
         {modal.type === "regService" && (
-          <>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setFormBusy(true);
+              try {
+                await api.submitServiceProvider({
+                  serviceName: String(fd.get("serviceName") ?? ""),
+                  phone: String(fd.get("phone") ?? ""),
+                });
+                closeModal();
+                showToast("Đã gửi đăng ký, cán bộ sẽ liên hệ trong 3 ngày");
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Không thể gửi đăng ký",
+                );
+              } finally {
+                setFormBusy(false);
+              }
+            }}
+          >
             <h2>Đăng ký cung cấp dịch vụ</h2>
             <p className="mut">
               Đoàn viên có cửa hàng, nghề tự do hoặc doanh nghiệp muốn làm đối
               tác ưu đãi có thể đăng ký. Cán bộ sẽ liên hệ xác minh.
             </p>
-            <label htmlFor="r1">Tên dịch vụ</label>
-            <input type="text" id="r1" />
-            <label htmlFor="r2">Số điện thoại</label>
-            <input type="tel" id="r2" />
+            <label htmlFor="r1">Tên dịch vụ *</label>
+            <input type="text" id="r1" name="serviceName" required />
+            <label htmlFor="r2">Số điện thoại *</label>
+            <input type="tel" id="r2" name="phone" required />
             <div className="row sp" style={{ marginTop: 16 }}>
               <button type="button" className="btn" onClick={closeModal}>
                 Hủy
               </button>
-              <button
-                type="button"
-                className="btn b"
-                onClick={() => {
-                  closeModal();
-                  showToast("Đã gửi đăng ký, cán bộ sẽ liên hệ trong 3 ngày");
-                }}
-              >
+              <button className="btn b" type="submit" disabled={formBusy}>
                 Gửi đăng ký
-              </button>
-            </div>
-          </>
-        )}
-
-        {modal.type === "sendNotify" && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const title = notiTitle.trim();
-              if (notiPin && title) {
-                setPins((prev) => [
-                  {
-                    t: title,
-                    d: new Date().toLocaleDateString("vi-VN", {
-                      day: "2-digit",
-                      month: "2-digit",
-                      year: "numeric",
-                    }),
-                    by: "Văn phòng",
-                  },
-                  ...prev,
-                ]);
-              }
-              closeModal();
-              showToast(
-                `Đã gửi thông báo${notiPin ? " và ghim lên Bảng tin" : ""}`,
-              );
-            }}
-          >
-            <h2>Gửi thông báo</h2>
-            <label htmlFor="n1">Tiêu đề</label>
-            <input
-              type="text"
-              id="n1"
-              required
-              value={notiTitle}
-              onChange={(e) => setNotiTitle(e.target.value)}
-            />
-            <label htmlFor="n2">Nội dung</label>
-            <textarea
-              id="n2"
-              value={notiBody}
-              onChange={(e) => setNotiBody(e.target.value)}
-            />
-            <label htmlFor="n3">Gửi đến</label>
-            <select id="n3">
-              <option>Tất cả đoàn viên (3.240)</option>
-              <option>Chủ tịch các CĐCS (48)</option>
-              <option>CĐCS Khu 1</option>
-            </select>
-            <label className="ck">
-              <input type="checkbox" defaultChecked /> Thông báo đẩy trên app
-            </label>
-            <label className="ck">
-              <input
-                type="checkbox"
-                checked={notiPin}
-                onChange={(e) => setNotiPin(e.target.checked)}
-              />{" "}
-              Ghim lên Bảng tin Cộng đồng và Trang chủ
-            </label>
-            <label className="ck">
-              <input type="checkbox" /> Gửi qua Zalo OA
-            </label>
-            <div className="row sp" style={{ marginTop: 12 }}>
-              <button type="button" className="btn" onClick={closeModal}>
-                Hủy
-              </button>
-              <button className="btn r" type="submit">
-                Gửi thông báo
               </button>
             </div>
           </form>
         )}
 
-        {modal.type === "postLightbox" &&
+        {modal.type === "sendNotify" && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setFormBusy(true);
+              try {
+                await api.sendAdminAnnouncement({
+                  title: String(fd.get("title") ?? ""),
+                  content: String(fd.get("content") ?? ""),
+                  audience: String(fd.get("audience") ?? "Tất cả đoàn viên"),
+                  pinned: fd.get("pinned") === "on",
+                });
+                await refreshBootstrap();
+                closeModal();
+                modal.onSent?.();
+                showToast("Đã phát hành thông báo tới đoàn viên");
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Không thể gửi thông báo",
+                );
+              } finally {
+                setFormBusy(false);
+              }
+            }}
+          >
+            <h2>Gửi thông báo chính thức</h2>
+            <label htmlFor="n1">Tiêu đề *</label>
+            <input
+              type="text"
+              id="n1"
+              name="title"
+              required
+              defaultValue="Lịch nghỉ Tết Dương lịch 2027 của Văn phòng"
+            />
+            <label htmlFor="n2">Nội dung</label>
+            <textarea
+              id="n2"
+              name="content"
+              defaultValue="Văn phòng Công đoàn phường nghỉ ngày 01/01/2027, làm việc lại từ 04/01/2027."
+            />
+            <label htmlFor="n3">Gửi đến</label>
+            <select id="n3" name="audience">
+              <option>Tất cả đoàn viên (3.240)</option>
+              <option>Chủ tịch các CĐCS (48)</option>
+              <option>CĐCS Khu 1</option>
+            </select>
+            <label className="ck">
+              <input type="checkbox" name="pinned" defaultChecked /> Ghim lên
+              Bảng tin Cộng đồng và Trang chủ
+            </label>
+            <div className="row sp" style={{ marginTop: 12 }}>
+              <button type="button" className="btn" onClick={closeModal}>
+                Hủy
+              </button>
+              <button className="btn r" type="submit" disabled={formBusy}>
+                {formBusy ? "Đang gửi…" : "Gửi thông báo"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {modal.type === "createNews" && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setFormBusy(true);
+              try {
+                let imageUrl = "";
+                const file = fd.get("image") as File | null;
+                if (file && file.size > 0) {
+                  const up = await uploadMediaFile(file);
+                  imageUrl = up.url;
+                }
+                await api.createAdminNews({
+                  category: String(fd.get("category") ?? "Thông báo"),
+                  title: String(fd.get("title") ?? ""),
+                  excerpt: String(fd.get("excerpt") ?? ""),
+                  content: String(fd.get("content") ?? ""),
+                  imageUrl,
+                });
+                closeModal();
+                modal.onCreated?.();
+                showToast("Đã xuất bản bài viết Tin tức");
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Không thể đăng tin tức",
+                );
+              } finally {
+                setFormBusy(false);
+              }
+            }}
+          >
+            <h2>Đăng tin tức / thông báo mới</h2>
+            <label htmlFor="nw-cat">Danh mục</label>
+            <select id="nw-cat" name="category">
+              {NEWS_CATS.slice(1).map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+            <label htmlFor="nw-t">Tiêu đề *</label>
+            <input type="text" id="nw-t" name="title" required />
+            <label htmlFor="nw-x">Tóm tắt ngắn *</label>
+            <input type="text" id="nw-x" name="excerpt" required />
+            <label htmlFor="nw-c">Nội dung chi tiết</label>
+            <textarea id="nw-c" name="content" />
+            <label htmlFor="nw-img">Ảnh bìa</label>
+            <input type="file" id="nw-img" name="image" accept="image/*" />
+            <div className="row sp" style={{ marginTop: 14 }}>
+              <button type="button" className="btn" onClick={closeModal}>
+                Hủy
+              </button>
+              <button className="btn r" type="submit" disabled={formBusy}>
+                {formBusy ? "Đang lưu…" : "Xuất bản"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {modal.type === "createEvent" && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setFormBusy(true);
+              try {
+                await api.createAdminEvent({
+                  title: String(fd.get("title") ?? ""),
+                  weekday: String(fd.get("weekday") ?? "Thứ Bảy"),
+                  dayNum: Number(fd.get("dayNum") ?? 15),
+                  monthLabel: String(fd.get("monthLabel") ?? "Th1"),
+                  location: String(fd.get("location") ?? ""),
+                  capacity: Number(fd.get("capacity") ?? 200),
+                });
+                await refreshBootstrap();
+                closeModal();
+                modal.onCreated?.();
+                showToast("Đã tạo sự kiện mới");
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Không thể tạo sự kiện",
+                );
+              } finally {
+                setFormBusy(false);
+              }
+            }}
+          >
+            <h2>Tạo sự kiện mới</h2>
+            <label htmlFor="ev-t">Tên sự kiện *</label>
+            <input type="text" id="ev-t" name="title" required />
+            <div className="f2">
+              <div>
+                <label htmlFor="ev-w">Thứ</label>
+                <input
+                  type="text"
+                  id="ev-w"
+                  name="weekday"
+                  defaultValue="Thứ Bảy"
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="ev-d">Ngày (1–31)</label>
+                <input
+                  type="number"
+                  id="ev-d"
+                  name="dayNum"
+                  min={1}
+                  max={31}
+                  defaultValue={18}
+                  required
+                />
+              </div>
+            </div>
+            <div className="f2">
+              <div>
+                <label htmlFor="ev-m">Tháng</label>
+                <input
+                  type="text"
+                  id="ev-m"
+                  name="monthLabel"
+                  defaultValue="Th1"
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="ev-cap">Số chỗ tối đa</label>
+                <input
+                  type="number"
+                  id="ev-cap"
+                  name="capacity"
+                  min={10}
+                  defaultValue={200}
+                  required
+                />
+              </div>
+            </div>
+            <label htmlFor="ev-at">Thời gian &amp; địa điểm *</label>
+            <input
+              type="text"
+              id="ev-at"
+              name="location"
+              required
+              placeholder="8:00 · Hội trường UBND phường"
+            />
+            <div className="row sp" style={{ marginTop: 14 }}>
+              <button type="button" className="btn" onClick={closeModal}>
+                Hủy
+              </button>
+              <button className="btn r" type="submit" disabled={formBusy}>
+                {formBusy ? "Đang tạo…" : "Tạo sự kiện"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {modal.type === "newsDetail" && (
+          <div>
+            <span className="tag">{modal.item.c}</span>
+            <h2 style={{ marginTop: 8 }}>{modal.item.t}</h2>
+            <p className="mut sm">Đăng ngày {modal.item.d}</p>
+            {modal.item.imageUrl && (
+              <img
+                src={modal.item.imageUrl}
+                alt={modal.item.t}
+                style={{
+                  width: "100%",
+                  maxHeight: 360,
+                  objectFit: "cover",
+                  borderRadius: 12,
+                  margin: "12px 0",
+                }}
+              />
+            )}
+            <p style={{ fontWeight: 600 }}>{modal.item.x}</p>
+            <p style={{ whiteSpace: "pre-line" }}>
+              {modal.item.content || modal.item.x}
+            </p>
+            <button
+              type="button"
+              className="btn"
+              style={{ marginTop: 12 }}
+              onClick={closeModal}
+            >
+              Đóng
+            </button>
+          </div>
+        )}
+
+        {modal.type === "photoLightbox" &&
           (() => {
-            const imgs = posts[modal.postIndex]?.imgs ?? [];
+            const imgs = modal.imgs;
             const n = imgs.length;
             if (!n) return null;
-            const k = ((modal.photoIndex % n) + n) % n;
+            const k = ((modal.index % n) + n) % n;
             return (
               <div className="lb">
                 <img src={imgs[k]} alt="" />
+                {modal.caption && (
+                  <p style={{ margin: "10px 0 0" }}>{modal.caption}</p>
+                )}
                 <div className="row sp" style={{ marginTop: 12 }}>
                   <button
                     type="button"
                     className="btn"
                     disabled={n < 2}
                     onClick={() =>
-                      setModal({
-                        type: "postLightbox",
-                        postIndex: modal.postIndex,
-                        photoIndex: (k - 1 + n) % n,
-                      })
+                      setModal({ ...modal, index: (k - 1 + n) % n })
                     }
                   >
                     ← Trước
@@ -1260,13 +1776,7 @@ export function PortalModals() {
                     type="button"
                     className="btn"
                     disabled={n < 2}
-                    onClick={() =>
-                      setModal({
-                        type: "postLightbox",
-                        postIndex: modal.postIndex,
-                        photoIndex: (k + 1) % n,
-                      })
-                    }
+                    onClick={() => setModal({ ...modal, index: (k + 1) % n })}
                   >
                     Sau →
                   </button>
@@ -1284,13 +1794,14 @@ export function PortalModals() {
           })()}
 
         {modal.type === "albumLightbox" &&
+          activities.length > 0 &&
           (() => {
-            const n = ACTIVITIES.length;
+            const n = activities.length;
             const k = ((modal.albumIndex % n) + n) % n;
-            const act = ACTIVITIES[k];
+            const act = activities[k];
             return (
               <div className="lb">
-                <img src={`/img/${act.im}.webp`} alt="" />
+                <img src={act.imageUrl} alt="" />
                 <p style={{ margin: "10px 0 0" }}>
                   <b>{act.t}</b>
                   {act.d ? (

@@ -13,6 +13,7 @@ import {
   UuDaiView,
   ViecLamView,
 } from "./pages/MarketAdminPages";
+import { ProfileView } from "./pages/ProfileView";
 import {
   DangKyView,
   DvCongDoanView,
@@ -70,6 +71,8 @@ function PortalMainView() {
         return <UuDaiView />;
       case "quan-tri":
         return <QuanTriView />;
+      case "ho-so":
+        return <ProfileView />;
       default:
         return <HomeView />;
     }

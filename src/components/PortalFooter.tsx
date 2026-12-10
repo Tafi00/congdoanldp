@@ -96,9 +96,8 @@ export function PortalFooter() {
       </div>
 
       <div className="wrap note">
-        Bản mẫu giao diện. Ảnh ở mục Hoạt động công đoàn và Tư liệu là ảnh thật
-        của Công đoàn phường. Các tên người, số liệu, tin bài, cửa hàng còn lại
-        là dữ liệu minh họa. Logo &ldquo;CĐ&rdquo; là logo tạm. Ảnh minh họa từ{" "}
+        Cổng thông tin điện tử Công đoàn phường Sài Gòn. Ảnh ở mục Hoạt động
+        công đoàn và Tư liệu là ảnh thật của Công đoàn phường. Ảnh minh họa từ{" "}
         <a
           href="https://www.pexels.com"
           target="_blank"

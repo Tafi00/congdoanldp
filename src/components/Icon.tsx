@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { IconName } from "../data/portalData";
 
 const PATHS: Record<IconName, string> = {
@@ -49,7 +50,7 @@ export function Icon({
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d={PATHS[name]} />
+      <path d={PATHS[name] ?? PATHS.bell} />
     </svg>
   );
 }
@@ -82,29 +83,6 @@ export function AppleIcon() {
   );
 }
 
-export function GoogleIcon() {
-  return (
-    <svg width={18} height={18} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.86c2.26-2.08 3.58-5.15 3.58-8.81z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.86-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.95H1.28v3.1A12 12 0 0 0 12 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.27 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.28a12 12 0 0 0 0 10.8l3.99-3.1z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.76 0 3.34.6 4.59 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l3.99 3.1C6.22 6.86 8.87 4.75 12 4.75z"
-      />
-    </svg>
-  );
-}
-
 export function GooglePlayIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -119,19 +97,49 @@ export function GooglePlayIcon() {
   );
 }
 
+export function Avatar({
+  name,
+  src,
+  bg = "#0b3d91",
+  size = 36,
+  style,
+}: {
+  name: string;
+  src?: string;
+  bg?: string;
+  size?: number;
+  style?: CSSProperties;
+}) {
+  const initial = (name.trim().split(" ").slice(-1)[0]?.[0] ?? "Đ").toUpperCase();
+  return (
+    <span
+      className="av"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.round(size * 0.39),
+        background: bg,
+        ...style,
+      }}
+    >
+      {src ? <img src={src} alt={name} /> : initial}
+    </span>
+  );
+}
+
 export function PhotoBox({
   hue,
   icon = "img",
-  im,
+  imageUrl,
 }: {
   hue: number;
   icon?: IconName;
-  im?: string;
+  imageUrl?: string;
 }) {
-  if (im) {
+  if (imageUrl) {
     return (
       <div className="img photo">
-        <img src={`/img/${im}.webp`} alt="" loading="lazy" />
+        <img src={imageUrl} alt="" loading="lazy" />
       </div>
     );
   }

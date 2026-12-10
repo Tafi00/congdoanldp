@@ -3,23 +3,7 @@ import { Link } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { AiMessageList, EventRow } from "../components/SharedCards";
 import { usePortal } from "../context/PortalContext";
-import {
-  ACTIVITIES,
-  FB_URL,
-  GOV_LINKS,
-  SPONSORS,
-  type IconName,
-  type PageId,
-} from "../data/portalData";
-
-const HIGHLIGHTS: [string, string, string][] = [
-  ["3.240", "đoàn viên", "+412 so với 2025"],
-  ["48", "công đoàn cơ sở", "6 CĐCS thành lập mới"],
-  ["1.860", "lượt thăm hỏi, trợ cấp", "ốm đau, hiếu hỉ, khó khăn"],
-  ["12", "Mái ấm Công đoàn", "trao tặng trong năm"],
-  ["5.100", "suất quà Tết 2026", "và 320 vé xe về quê"],
-  ["126", "đối tác ưu đãi", "giảm 10 – 30% cho đoàn viên"],
-];
+import { FB_URL, type IconName, type PageId } from "../data/portalData";
 
 const AWARDS: [IconName, string, string][] = [
   ["star", 'Cờ "Đơn vị xuất sắc"', "Phong trào CNVCLĐ và hoạt động Công đoàn 2026"],
@@ -40,19 +24,29 @@ const QUICK_TILES: ["cd" | "cg", IconName, string, PageId][] = [
 ];
 
 export function HomeView() {
-  const { askAi, events, goTo, pins, setModal } = usePortal();
+  const {
+    activities,
+    askAi,
+    events,
+    goTo,
+    govLinks,
+    highlights,
+    pins,
+    setModal,
+    sponsors,
+  } = usePortal();
   const [aiInput, setAiInput] = useState("");
   const [actFilter, setActFilter] = useState("Tất cả");
   const stripRef = useRef<HTMLDivElement | null>(null);
 
-  const filteredActivities = ACTIVITIES.filter(
-    (a) => actFilter === "Tất cả" || a.c === actFilter,
-  ).slice(0, 6);
+  const filteredActivities = activities
+    .filter((a) => actFilter === "Tất cả" || a.c === actFilter)
+    .slice(0, 6);
 
   const handleAiSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!aiInput.trim()) return;
-    askAi(aiInput);
+    void askAi(aiInput);
     setAiInput("");
   };
 
@@ -117,7 +111,7 @@ export function HomeView() {
                 "Sinh viên có được hoãn nhập ngũ?",
                 "Tết này công đoàn có chương trình gì?",
               ].map((q) => (
-                <button key={q} type="button" onClick={() => askAi(q)}>
+                <button key={q} type="button" onClick={() => void askAi(q)}>
                   {q}
                 </button>
               ))}
@@ -137,8 +131,8 @@ export function HomeView() {
               </button>
             </form>
             <p className="sm mut" style={{ margin: "6px 0 0" }}>
-              AI có thể nhầm. Việc quan trọng hãy hỏi cán bộ hoặc mục Tư vấn
-              pháp luật.
+              AI trả lời từ dữ liệu hệ thống. Việc quan trọng hãy hỏi cán bộ
+              hoặc mục Tư vấn pháp luật.
             </p>
           </div>
         </div>
@@ -150,9 +144,9 @@ export function HomeView() {
             <Icon name="bell" size={16} /> Thông báo
           </b>
           <div className="tk">
-            {pins.map((p, idx) => (
+            {pins.map((p) => (
               <Link
-                key={`${p.t}-${idx}`}
+                key={p.id}
                 to="/tin-tuc"
                 onClick={(e) => {
                   e.preventDefault();
@@ -172,7 +166,7 @@ export function HomeView() {
             <div>
               <h2 style={{ margin: 0 }}>Điểm nổi bật năm 2026</h2>
               <p className="mut">
-                Số liệu mẫu minh họa, cập nhật đến tháng 12/2026.
+                Cập nhật trực tiếp từ cơ sở dữ liệu Công đoàn phường Sài Gòn.
               </p>
             </div>
             <Link
@@ -187,7 +181,7 @@ export function HomeView() {
             </Link>
           </div>
           <div className="hlg">
-            {HIGHLIGHTS.map(([val, label, sub], i) => (
+            {highlights.map(([val, label, sub], i) => (
               <div className={`hlt ${i === 0 ? "big" : ""}`} key={label}>
                 <b>{val}</b>
                 <span>{label}</span>
@@ -237,10 +231,10 @@ export function HomeView() {
           </div>
           <div className="mosaic">
             {filteredActivities.map((a, i) => {
-              const realIdx = ACTIVITIES.findIndex((x) => x.im === a.im);
+              const realIdx = activities.findIndex((x) => x.id === a.id);
               return (
                 <figure
-                  key={a.im}
+                  key={a.id}
                   className={`act ${i === 0 ? "lead" : ""}`}
                   onClick={() =>
                     setModal({
@@ -249,7 +243,7 @@ export function HomeView() {
                     })
                   }
                 >
-                  <img src={`/img/${a.im}.webp`} alt="" loading="lazy" />
+                  <img src={a.imageUrl} alt="" loading="lazy" />
                   <figcaption>
                     <span className="tag">{a.c}</span>
                     <b>{a.t}</b>
@@ -284,16 +278,16 @@ export function HomeView() {
             </Link>
           </div>
           <div className="docs-strip" id="strip" ref={stripRef}>
-            {ACTIVITIES.map((a, idx) => (
+            {activities.map((a, idx) => (
               <button
-                key={a.im}
+                key={a.id}
                 type="button"
                 className="vthumb"
                 onClick={() =>
                   setModal({ type: "albumLightbox", albumIndex: idx })
                 }
               >
-                <img src={`/img/${a.im}.webp`} alt="" loading="lazy" />
+                <img src={a.imageUrl} alt="" loading="lazy" />
                 <span className="vtag">Ảnh</span>
                 <span className="vcap">{a.t}</span>
               </button>
@@ -327,7 +321,7 @@ export function HomeView() {
         <div className="wrap">
           <h2>Liên kết chính thống</h2>
           <div className="govs">
-            {GOV_LINKS.map((g) => (
+            {govLinks.map((g) => (
               <a
                 key={g.u}
                 className="govb"
@@ -350,8 +344,8 @@ export function HomeView() {
         <div className="wrap g2">
           <div>
             <h2>Sự kiện sắp tới</h2>
-            {events.slice(0, 3).map((ev, i) => (
-              <EventRow key={ev.t} event={ev} index={i} />
+            {events.slice(0, 3).map((ev) => (
+              <EventRow key={ev.id} event={ev} />
             ))}
           </div>
           <div>
@@ -416,8 +410,7 @@ export function HomeView() {
             <div>
               <h2 style={{ margin: 0 }}>Đơn vị tài trợ và đồng hành</h2>
               <p className="mut">
-                Cảm ơn các đơn vị đã đồng hành chăm lo cho đoàn viên. Tên đơn vị
-                là mẫu minh họa.
+                Cảm ơn các đơn vị đã đồng hành chăm lo cho đoàn viên.
               </p>
             </div>
             <button
@@ -437,21 +430,23 @@ export function HomeView() {
             <div className="sptier" key={tier}>
               <span className="sm mut">{tier}</span>
               <div className={`splogos ${cls}`}>
-                {SPONSORS.filter((x) => x.t === tier).map((x) => (
-                  <div className="splogo" title={x.n} key={x.n}>
-                    <span className="sp-i" style={{ background: x.c }}>
-                      {x.n
-                        .split(" ")
-                        .map((w) => w[0])
-                        .slice(-2)
-                        .join("")}
-                    </span>
-                    <span>
-                      <b>{x.n}</b>
-                      <small>{x.s}</small>
-                    </span>
-                  </div>
-                ))}
+                {sponsors
+                  .filter((x) => x.t === tier)
+                  .map((x) => (
+                    <div className="splogo" title={x.n} key={x.id}>
+                      <span className="sp-i" style={{ background: x.c }}>
+                        {x.n
+                          .split(" ")
+                          .map((w) => w[0])
+                          .slice(-2)
+                          .join("")}
+                      </span>
+                      <span>
+                        <b>{x.n}</b>
+                        <small>{x.s}</small>
+                      </span>
+                    </div>
+                  ))}
               </div>
             </div>
           ))}

@@ -1,25 +1,47 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Icon, PhotoBox } from "../components/Icon";
 import { EventRow } from "../components/SharedCards";
 import { usePortal } from "../context/PortalContext";
 import {
-  BCH_MEMBERS,
-  CDCS_LIST,
-  COURSES,
-  HONOREES,
-  INITIAL_DOCS,
-  INITIAL_WELFARE,
-  LAWS,
-  LAW_QA,
-  UNION_SERVICES,
+  COURSE_CATS,
+  DOC_KINDS,
+  HONOREE_CATS,
+  NEWS_CATS,
+  REG_STEPS,
   vnd,
 } from "../data/portalData";
+import {
+  api,
+  uploadMediaFile,
+  type CourseDto,
+  type DocDto,
+  type HonoreeDto,
+  type LawDocDto,
+  type LawQaDto,
+  type MembershipAppDto,
+  type MyCourseDto,
+  type MyLawQuestionDto,
+  type NewsDto,
+  type ServiceDto,
+  type SurveyDto,
+  type WelfareProgramDto,
+  type WelfareRequestDto,
+} from "../lib/api";
 
 export function TinTucView() {
-  const { news } = usePortal();
+  const { setModal } = usePortal();
+  const [items, setItems] = useState<NewsDto[]>([]);
   const [chip, setChip] = useState("Tất cả");
-  const list = news.filter((n) => chip === "Tất cả" || n.c === chip);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    void api
+      .getNews(chip)
+      .then((res) => setItems(res.items))
+      .finally(() => setLoading(false));
+  }, [chip]);
 
   return (
     <section className="sec">
@@ -28,12 +50,13 @@ export function TinTucView() {
           <div>
             <h1>Tin tức &amp; thông báo</h1>
             <p className="mut">
-              Thông báo chính thức được ghim lên đầu Bảng tin Cộng đồng.
+              Thông báo chính thức được ghim lên đầu Bảng tin Cộng đồng. Bấm vào
+              bài viết để xem chi tiết.
             </p>
           </div>
         </div>
         <div className="chips">
-          {["Tất cả", "Thông báo", "Hoạt động", "Chính sách"].map((c) => (
+          {NEWS_CATS.map((c) => (
             <button
               key={c}
               type="button"
@@ -44,29 +67,38 @@ export function TinTucView() {
             </button>
           ))}
         </div>
-        <div className="g3">
-          {list.map((n) => (
-            <article className="card" key={n.t}>
-              <PhotoBox hue={n.h} icon="img" im={n.im} />
-              <div className="pad">
-                <span className="tag">{n.c}</span>
-                <h3 style={{ margin: "8px 0" }}>{n.t}</h3>
-                <p className="mut sm">{n.x}</p>
-                <span className="mut sm">{n.d}</span>
-              </div>
-            </article>
-          ))}
-        </div>
+        {loading ? (
+          <div className="loading-box">Đang tải tin tức…</div>
+        ) : (
+          <div className="g3">
+            {items.map((n) => (
+              <article
+                className="card"
+                key={n.id}
+                style={{ cursor: "pointer" }}
+                onClick={() => setModal({ type: "newsDetail", item: n })}
+              >
+                <PhotoBox hue={n.h} icon="img" imageUrl={n.imageUrl} />
+                <div className="pad">
+                  <span className="tag">{n.c}</span>
+                  <h3 style={{ margin: "8px 0" }}>{n.t}</h3>
+                  <p className="mut sm">{n.x}</p>
+                  <span className="mut sm">{n.d}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
 }
 
 export function GioiThieuView() {
-  const { goTo } = usePortal();
+  const { bch, goTo, unionUnits } = usePortal();
   const [filter, setFilter] = useState("");
-  const rows = CDCS_LIST.filter((c) =>
-    c[0].toLowerCase().includes(filter.toLowerCase()),
+  const rows = unionUnits.filter((c) =>
+    c.name.toLowerCase().includes(filter.toLowerCase()),
   );
 
   return (
@@ -112,8 +144,8 @@ export function GioiThieuView() {
         <div className="wrap">
           <h2>Ban Chấp hành</h2>
           <div className="g4">
-            {BCH_MEMBERS.map((b, i) => (
-              <div className="card pad row" key={b[0]}>
+            {bch.map((b, i) => (
+              <div className="card pad row" key={b.id}>
                 <span
                   className="av"
                   style={{
@@ -122,11 +154,11 @@ export function GioiThieuView() {
                     background: `hsl(${350 + i * 25} 55% 40%)`,
                   }}
                 >
-                  {b[0].split(" ").slice(-1)[0]?.[0]}
+                  {b.fullName.split(" ").slice(-1)[0]?.[0]}
                 </span>
                 <div>
-                  <b>{b[0]}</b>
-                  <div className="mut sm">{b[1]}</div>
+                  <b>{b.fullName}</b>
+                  <div className="mut sm">{b.position}</div>
                 </div>
               </div>
             ))}
@@ -159,15 +191,15 @@ export function GioiThieuView() {
             <tbody>
               {rows.length > 0 ? (
                 rows.map((c) => (
-                  <tr key={c[0]}>
+                  <tr key={c.id}>
                     <td data-l="Công đoàn cơ sở">
-                      <b>{c[0]}</b>
+                      <b>{c.name}</b>
                     </td>
-                    <td data-l="Khu vực">{c[1]}</td>
+                    <td data-l="Khu vực">{c.area}</td>
                     <td data-l="Đoàn viên" className="n">
-                      {c[2]}
+                      {c.memberCount}
                     </td>
-                    <td data-l="Chủ tịch CĐCS">{c[3]}</td>
+                    <td data-l="Chủ tịch CĐCS">{c.chairName}</td>
                   </tr>
                 ))
               ) : (
@@ -179,7 +211,9 @@ export function GioiThieuView() {
               )}
             </tbody>
           </table>
-          <p className="mut sm">Đang hiện 6 trên 48 CĐCS.</p>
+          <p className="mut sm">
+            Đang hiện {rows.length} trên 48 CĐCS tiêu biểu.
+          </p>
         </div>
       </section>
     </>
@@ -187,26 +221,27 @@ export function GioiThieuView() {
 }
 
 export function VanBanView() {
-  const { showToast } = usePortal();
+  const [docs, setDocs] = useState<DocDto[]>([]);
   const [chip, setChip] = useState("Tất cả");
-  const list = INITIAL_DOCS.filter((d) => chip === "Tất cả" || d.k === chip);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    void api
+      .getDocuments(chip)
+      .then((res) => setDocs(res.items))
+      .finally(() => setLoading(false));
+  }, [chip]);
 
   return (
     <section className="sec">
       <div className="wrap">
         <h1>Văn bản &amp; biểu mẫu</h1>
         <p className="mut">
-          Tra cứu văn bản chỉ đạo và tải biểu mẫu thủ tục.
+          Tra cứu văn bản chỉ đạo và tải biểu mẫu thủ tục từ hệ thống.
         </p>
         <div className="chips" style={{ marginTop: 16 }}>
-          {[
-            "Tất cả",
-            "Kế hoạch",
-            "Hướng dẫn",
-            "Quyết định",
-            "Công văn",
-            "Biểu mẫu",
-          ].map((c) => (
+          {DOC_KINDS.map((c) => (
             <button
               key={c}
               type="button"
@@ -217,60 +252,51 @@ export function VanBanView() {
             </button>
           ))}
         </div>
-        <table className="stack">
-          <thead>
-            <tr>
-              <th>Số hiệu</th>
-              <th>Tên văn bản</th>
-              <th>Loại</th>
-              <th>Ngày ban hành</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((d) => (
-              <tr key={d.s}>
-                <td data-l="Số hiệu" style={{ whiteSpace: "nowrap" }}>
-                  <b>{d.s}</b>
-                </td>
-                <td data-l="Tên văn bản">{d.t}</td>
-                <td data-l="Loại">
-                  <span className="tag b">{d.k}</span>
-                </td>
-                <td data-l="Ngày ban hành">{d.d}</td>
-                <td data-l="">
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() =>
-                      showToast("Bản demo: chưa có tệp đính kèm")
-                    }
-                  >
-                    <Icon name="doc" size={16} /> Tải về
-                  </button>
-                </td>
+        {loading ? (
+          <div className="loading-box">Đang tải văn bản…</div>
+        ) : (
+          <table className="stack">
+            <thead>
+              <tr>
+                <th>Số hiệu</th>
+                <th>Tên văn bản</th>
+                <th>Loại</th>
+                <th>Ngày ban hành</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {docs.map((d) => (
+                <tr key={d.id}>
+                  <td data-l="Số hiệu" style={{ whiteSpace: "nowrap" }}>
+                    <b>{d.s}</b>
+                  </td>
+                  <td data-l="Tên văn bản">{d.t}</td>
+                  <td data-l="Loại">
+                    <span className="tag b">{d.k}</span>
+                  </td>
+                  <td data-l="Ngày ban hành">{d.d}</td>
+                  <td data-l="">
+                    <a
+                      className="btn sm"
+                      href={d.fileUrl || api.documentDownloadUrl(d.id)}
+                      download
+                    >
+                      <Icon name="doc" size={16} /> Tải về
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </section>
   );
 }
 
 export function SuKienView() {
-  const { events, goTo } = usePortal();
-  const albumThumbs = [
-    "cd-tongket",
-    "cd-ketnap",
-    "cd-trungthu",
-    "cd-bhxh",
-    "cd-camhoa1",
-    "cd-camhoa2",
-    "cd-hopmat2010",
-    "cd-duongsach",
-    "cd-trungthu",
-  ];
+  const { activities, events, goTo } = usePortal();
 
   return (
     <section className="sec">
@@ -278,19 +304,19 @@ export function SuKienView() {
         <div>
           <h1>Sự kiện</h1>
           <p className="mut">
-            Đăng ký tham gia trực tuyến, nhận nhắc lịch qua app.
+            Đăng ký tham gia trực tuyến, lưu lịch sử đăng ký vào Hồ sơ của bạn.
           </p>
-          {events.map((ev, i) => (
-            <EventRow key={ev.t} event={ev} index={i} />
+          {events.map((ev) => (
+            <EventRow key={ev.id} event={ev} />
           ))}
         </div>
         <div>
           <div className="card pad" style={{ marginTop: 8 }}>
             <h3>Album sự kiện gần đây</h3>
             <div className="alb" style={{ marginTop: 12 }}>
-              {albumThumbs.map((k, idx) => (
-                <div key={`${k}-${idx}`}>
-                  <img src={`/img/${k}.webp`} alt="" loading="lazy" />
+              {activities.slice(0, 9).map((a) => (
+                <div key={a.id}>
+                  <img src={a.imageUrl} alt="" loading="lazy" />
                 </div>
               ))}
             </div>
@@ -313,28 +339,46 @@ export function SuKienView() {
 }
 
 export function PhucLoiView() {
-  const { myReq, setMyReq, showToast } = usePortal();
-  const [type, setType] = useState(INITIAL_WELFARE[0].t);
-  const [note, setNote] = useState("");
+  const { requireLogin, showToast, user } = usePortal();
+  const [programs, setPrograms] = useState<WelfareProgramDto[]>([]);
+  const [myReq, setMyReq] = useState<WelfareRequestDto[]>([]);
+  const [selectedProgram, setSelectedProgram] = useState("");
+  const [content, setContent] = useState("");
+  const [attachmentUrl, setAttachmentUrl] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const load = useCallback(async () => {
+    const res = await api.getWelfare();
+    setPrograms(res.programs);
+    setMyReq(res.myRequests);
+    setSelectedProgram((cur) => cur || res.programs[0]?.t || "");
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, user?.id]);
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setMyReq((prev) => [
-      {
-        t: type,
-        d: new Date().toLocaleDateString("vi-VN", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-        }),
-        s: "Mới gửi",
-        k: "b",
-      },
-      ...prev,
-    ]);
-    setNote("");
-    e.currentTarget.reset();
-    showToast("Đã gửi đề nghị tới CĐCS của bạn");
+    if (requireLogin("Đăng nhập để gửi đề nghị hỗ trợ phúc lợi")) return;
+    setSubmitting(true);
+    try {
+      const created = await api.createWelfareRequest({
+        programTitle: selectedProgram,
+        content,
+        attachmentUrl,
+      });
+      setMyReq((prev) => [created, ...prev]);
+      setContent("");
+      setAttachmentUrl("");
+      e.currentTarget.reset();
+      showToast("Đã gửi đề nghị hỗ trợ tới CĐCS và Văn phòng Công đoàn");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không thể gửi đề nghị");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -343,12 +387,11 @@ export function PhucLoiView() {
         <div className="wrap">
           <h1>Phúc lợi đoàn viên</h1>
           <p className="mut">
-            Các chế độ hỗ trợ và đề nghị trực tuyến. Mức chi là mức mẫu để minh
-            họa.
+            Các chế độ hỗ trợ và đề nghị trực tuyến lưu trực tiếp trên hệ thống.
           </p>
           <div className="g3" style={{ marginTop: 20 }}>
-            {INITIAL_WELFARE.map((w) => (
-              <div className="card pad" key={w.t}>
+            {programs.map((w) => (
+              <div className="card pad" key={w.id}>
                 <div className="row sp">
                   <span className="tile cd" style={{ border: 0, padding: 0 }}>
                     <span className="ic">
@@ -372,39 +415,70 @@ export function PhucLoiView() {
             <label htmlFor="wt">Loại hỗ trợ</label>
             <select
               id="wt"
-              value={type}
-              onChange={(e) => setType(e.target.value)}
+              value={selectedProgram}
+              onChange={(e) => setSelectedProgram(e.target.value)}
             >
-              {INITIAL_WELFARE.map((w) => (
-                <option key={w.t}>{w.t}</option>
+              {programs.map((w) => (
+                <option key={w.id}>{w.t}</option>
               ))}
             </select>
-            <label htmlFor="wn">Nội dung</label>
+            <label htmlFor="wn">Nội dung *</label>
             <textarea
               id="wn"
+              required
               placeholder="Mô tả hoàn cảnh, thời gian…"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
             />
-            <label htmlFor="wf">Hồ sơ kèm theo</label>
-            <input type="file" id="wf" />
+            <label htmlFor="wf">Hồ sơ kèm theo (ảnh / PDF)</label>
+            <input
+              type="file"
+              id="wf"
+              accept="image/*,.pdf"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setUploading(true);
+                try {
+                  const up = await uploadMediaFile(f);
+                  setAttachmentUrl(up.url);
+                  showToast("Đã đính kèm tệp hồ sơ");
+                } catch (err) {
+                  showToast(
+                    err instanceof Error ? err.message : "Lỗi tải tệp",
+                  );
+                } finally {
+                  setUploading(false);
+                }
+              }}
+            />
+            {attachmentUrl && <p className="sm ok">✓ Đã tải hồ sơ đính kèm</p>}
             <button
               className="btn r"
               style={{ marginTop: 16 }}
               type="submit"
+              disabled={submitting || uploading}
             >
-              Gửi đề nghị
+              {uploading
+                ? "Đang tải tệp…"
+                : submitting
+                  ? "Đang gửi…"
+                  : "Gửi đề nghị"}
             </button>
           </form>
 
           <div>
             <h2>Đề nghị của tôi</h2>
-            <div>
-              {myReq.map((r, idx) => (
+            {!user ? (
+              <div className="card pad mut sm">
+                Đăng nhập để theo dõi trạng thái các đề nghị phúc lợi của bạn.
+              </div>
+            ) : myReq.length > 0 ? (
+              myReq.map((r) => (
                 <div
                   className="card pad row sp"
                   style={{ marginBottom: 8 }}
-                  key={`${r.t}-${idx}`}
+                  key={r.id}
                 >
                   <div>
                     <b>{r.t}</b>
@@ -412,8 +486,12 @@ export function PhucLoiView() {
                   </div>
                   <span className={`tag ${r.k}`}>{r.s}</span>
                 </div>
-              ))}
-            </div>
+              ))
+            ) : (
+              <div className="card pad mut sm">
+                Bạn chưa gửi đề nghị hỗ trợ nào.
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -421,45 +499,68 @@ export function PhucLoiView() {
   );
 }
 
-const SURVEY_OPTIONS = [
-  "Chuyến xe về quê",
-  "Hội chợ Tết",
-  "Quà Tết tận nơi",
-  "Chương trình văn nghệ",
-];
-
 export function PhanAnhView() {
   const { showToast } = usePortal();
+  const [kind, setKind] = useState("Phản ánh vi phạm quyền lợi");
   const [content, setContent] = useState("");
   const [anon, setAnon] = useState(false);
   const [receipt, setReceipt] = useState<{ code: string; anon: boolean } | null>(
     null,
   );
-  const [pick, setPick] = useState(0);
-  const [surveyResults, setSurveyResults] = useState<number[] | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  const [survey, setSurvey] = useState<SurveyDto | null>(null);
+  const [pick, setPick] = useState(0);
+  const [voted, setVoted] = useState(false);
+
+  useEffect(() => {
+    void api.getActiveSurvey().then((res) => {
+      setSurvey(res.survey);
+      if (res.survey && res.survey.userVote !== null) {
+        setVoted(true);
+      }
+    });
+  }, []);
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!content.trim()) {
       showToast("Vui lòng nhập nội dung");
       return;
     }
-    setReceipt({
-      code: `PA-${Math.floor(10000 + Math.random() * 90000)}`,
-      anon,
-    });
-    setContent("");
+    setSubmitting(true);
+    try {
+      const res = await api.submitFeedback({
+        kind,
+        content: content.trim(),
+        anonymous: anon,
+      });
+      setReceipt({ code: res.code, anon: res.anonymous });
+      setContent("");
+      showToast(`Đã tiếp nhận phản ánh, mã ${res.code}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không thể gửi phản ánh");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleVote = () => {
-    const counts = [38, 27, 21, 14];
-    counts[pick] += 1;
-    setSurveyResults(counts);
+  const handleVote = async () => {
+    if (!survey) return;
+    let key = localStorage.getItem("cdsg.voter");
+    if (!key) {
+      key = crypto.randomUUID();
+      localStorage.setItem("cdsg.voter", key);
+    }
+    try {
+      const updated = await api.voteSurvey(survey.id, pick, key);
+      setSurvey(updated);
+      setVoted(true);
+      showToast("Đã ghi nhận ý kiến khảo sát");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không thể gửi ý kiến");
+    }
   };
-
-  const totalVotes = surveyResults
-    ? surveyResults.reduce((a, b) => a + b, 0)
-    : 0;
 
   return (
     <section className="sec">
@@ -472,13 +573,18 @@ export function PhanAnhView() {
             Cán bộ phản hồi trong 3 ngày làm việc. Có thể gửi ẩn danh.
           </p>
           <label htmlFor="pk">Bạn cần</label>
-          <select id="pk">
+          <select
+            id="pk"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
             <option>Phản ánh vi phạm quyền lợi</option>
             <option>Góp ý hoạt động công đoàn</option>
           </select>
-          <label htmlFor="pn">Nội dung</label>
+          <label htmlFor="pn">Nội dung *</label>
           <textarea
             id="pn"
+            required
             placeholder="Ví dụ: Công ty chậm trả lương tháng 11…"
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -491,8 +597,8 @@ export function PhanAnhView() {
             />{" "}
             Gửi ẩn danh
           </label>
-          <button className="btn r" type="submit">
-            Gửi
+          <button className="btn r" type="submit" disabled={submitting}>
+            {submitting ? "Đang gửi…" : "Gửi"}
           </button>
           {receipt && (
             <div className="banner b" style={{ margin: "16px 0 0" }}>
@@ -508,67 +614,68 @@ export function PhanAnhView() {
         </form>
 
         <div>
-          <div className="card pad">
-            {surveyResults ? (
-              <>
-                <h2>Kết quả khảo sát</h2>
-                <p className="mut sm">
-                  {totalVotes} người đã trả lời. Cảm ơn ý kiến của bạn.
-                </p>
-                <div className="bars res">
-                  {SURVEY_OPTIONS.map((o, i) => (
-                    <div
-                      className="br"
-                      key={o}
-                      style={{
-                        gridTemplateColumns:
-                          "minmax(0, 9em) minmax(0, 1fr) 44px",
-                      }}
-                    >
-                      <span>{o}</span>
-                      <span className="t">
-                        <i
+          {survey && (
+            <div className="card pad">
+              {voted ? (
+                <>
+                  <h2>Kết quả khảo sát</h2>
+                  <p className="mut sm">
+                    {survey.total} người đã trả lời. Cảm ơn ý kiến của bạn.
+                  </p>
+                  <div className="bars res">
+                    {survey.options.map((o, i) => {
+                      const pct = survey.total
+                        ? Math.round(((survey.counts[i] ?? 0) / survey.total) * 100)
+                        : 0;
+                      return (
+                        <div
+                          className="br"
+                          key={o}
                           style={{
-                            width: `${(surveyResults[i] / totalVotes) * 100}%`,
+                            gridTemplateColumns:
+                              "minmax(0, 9em) minmax(0, 1fr) 44px",
                           }}
-                        />
-                      </span>
-                      <b className="n" style={{ textAlign: "right" }}>
-                        {Math.round((surveyResults[i] / totalVotes) * 100)}%
-                      </b>
-                    </div>
+                        >
+                          <span>{o}</span>
+                          <span className="t">
+                            <i style={{ width: `${pct}%` }} />
+                          </span>
+                          <b className="n" style={{ textAlign: "right" }}>
+                            {pct}%
+                          </b>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h2>Khảo sát đang mở</h2>
+                  <p>
+                    <b>{survey.question}</b>
+                  </p>
+                  {survey.options.map((o, i) => (
+                    <label className="ck" key={o}>
+                      <input
+                        type="radio"
+                        name="sv"
+                        checked={pick === i}
+                        onChange={() => setPick(i)}
+                      />{" "}
+                      {o}
+                    </label>
                   ))}
-                </div>
-              </>
-            ) : (
-              <>
-                <h2>Khảo sát đang mở</h2>
-                <p>
-                  <b>
-                    Bạn muốn công đoàn tổ chức hoạt động nào dịp Tết 2027?
-                  </b>
-                </p>
-                {SURVEY_OPTIONS.map((o, i) => (
-                  <label className="ck" key={o}>
-                    <input
-                      type="radio"
-                      name="sv"
-                      checked={pick === i}
-                      onChange={() => setPick(i)}
-                    />{" "}
-                    {o}
-                  </label>
-                ))}
-                <button
-                  type="button"
-                  className="btn b"
-                  onClick={handleVote}
-                >
-                  Gửi ý kiến
-                </button>
-              </>
-            )}
-          </div>
+                  <button
+                    type="button"
+                    className="btn b"
+                    onClick={() => void handleVote()}
+                  >
+                    Gửi ý kiến
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>
@@ -576,32 +683,60 @@ export function PhanAnhView() {
 }
 
 export function TuVanLuatView() {
-  const { myQ, setModal, setMyQ, showToast } = usePortal();
+  const { setModal, showToast, user } = usePortal();
+  const [laws, setLaws] = useState<LawDocDto[]>([]);
+  const [qas, setQas] = useState<LawQaDto[]>([]);
+  const [myQ, setMyQ] = useState<MyLawQuestionDto[]>([]);
+  const [unionServices, setUnionServices] = useState<ServiceDto[]>([]);
   const [lawF, setLawF] = useState("all");
   const [lawQ, setLawQ] = useState("");
+  const [category, setCategory] = useState("Nghĩa vụ quân sự");
   const [questionText, setQuestionText] = useState("");
+  const [anonymous, setAnonymous] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const visibleLaws = LAWS.filter((l) => lawF === "all" || l.k === lawF);
+  useEffect(() => {
+    void Promise.all([api.getLaws(), api.getServices("union")]).then(
+      ([lawRes, svcRes]) => {
+        setLaws(lawRes.laws);
+        setQas(lawRes.qas);
+        setMyQ(lawRes.myQuestions);
+        setUnionServices(svcRes.items);
+        if (lawRes.laws[0]) setCategory(lawRes.laws[0].n);
+      },
+    );
+  }, [user?.id]);
+
+  const visibleLaws = laws.filter((l) => lawF === "all" || l.k === lawF);
   const t = lawQ.toLowerCase().trim();
-  const visibleQa = LAW_QA.filter(
+  const visibleQa = qas.filter(
     (q) =>
-      (lawF === "all" || q[0] === lawF) &&
-      (!t || `${q[1]} ${q[2]}`.toLowerCase().includes(t)),
+      (lawF === "all" || q.k === lawF) &&
+      (!t || `${q.q} ${q.a}`.toLowerCase().includes(t)),
   );
 
-  const handleAskSubmit = (e: FormEvent) => {
+  const handleAskSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = questionText.trim();
     if (!trimmed) {
       showToast("Vui lòng nhập câu hỏi");
       return;
     }
-    setMyQ((prev) => [
-      { q: trimmed, s: "Đang chờ trả lời", k: "w" },
-      ...prev,
-    ]);
-    setQuestionText("");
-    showToast("Đã gửi câu hỏi tới luật sư cộng tác viên");
+    setSubmitting(true);
+    try {
+      const created = await api.createLawQuestion({
+        category,
+        question: trimmed,
+        anonymous,
+      });
+      setMyQ((prev) => [created, ...prev]);
+      setQuestionText("");
+      showToast("Đã gửi câu hỏi tới luật sư cộng tác viên");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không thể gửi câu hỏi");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -629,7 +764,7 @@ export function TuVanLuatView() {
             />
           </label>
           <div className="chips" style={{ margin: "14px 0 0" }}>
-            {[["all", "Tất cả"], ...LAWS.map((l) => [l.k, l.n])].map(
+            {[["all", "Tất cả"], ...laws.map((l) => [l.k, l.n])].map(
               ([val, label]) => (
                 <button
                   key={val}
@@ -661,20 +796,16 @@ export function TuVanLuatView() {
             <div>
               {visibleQa.length > 0 ? (
                 visibleQa.map((q, i) => {
-                  const law = LAWS.find((l) => l.k === q[0]);
+                  const law = laws.find((l) => l.k === q.k);
                   return (
-                    <details
-                      className="card qa"
-                      key={q[1]}
-                      open={i === 0}
-                    >
+                    <details className="card qa" key={q.id} open={i === 0}>
                       <summary>
                         <span className="tag b">{law?.n}</span>
-                        <b>{q[1]}</b>
+                        <b>{q.q}</b>
                       </summary>
-                      <p>{q[2]}</p>
+                      <p>{q.a}</p>
                       <p className="cite">
-                        <Icon name="doc" size={14} /> {q[3]} ·{" "}
+                        <Icon name="doc" size={14} /> {q.cite} ·{" "}
                         {law?.doc.split(" số ")[0]}
                       </p>
                     </details>
@@ -720,34 +851,49 @@ export function TuVanLuatView() {
                 được đăng ẩn danh vào mục Hỏi đáp.
               </p>
               <label htmlFor="lk">Lĩnh vực</label>
-              <select id="lk">
-                {LAWS.map((l) => (
+              <select
+                id="lk"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                {laws.map((l) => (
                   <option key={l.k}>{l.n}</option>
                 ))}
                 <option>Khác</option>
               </select>
-              <label htmlFor="lt">Câu hỏi của bạn</label>
+              <label htmlFor="lt">Câu hỏi của bạn *</label>
               <textarea
                 id="lt"
+                required
                 placeholder="Ví dụ: Tôi nhận lệnh gọi nhập ngũ tháng 2, công ty có phải giữ chỗ làm cho tôi không?"
                 value={questionText}
                 onChange={(e) => setQuestionText(e.target.value)}
               />
               <label className="ck">
-                <input type="checkbox" /> Không hiện tên khi đăng công khai
+                <input
+                  type="checkbox"
+                  checked={anonymous}
+                  onChange={(e) => setAnonymous(e.target.checked)}
+                />{" "}
+                Không hiện tên khi đăng công khai
               </label>
-              <button className="btn r" style={{ width: "100%" }} type="submit">
-                Gửi câu hỏi
+              <button
+                className="btn r"
+                style={{ width: "100%" }}
+                type="submit"
+                disabled={submitting}
+              >
+                {submitting ? "Đang gửi…" : "Gửi câu hỏi"}
               </button>
             </form>
 
             <div className="card pad">
               <h3>Câu hỏi của tôi</h3>
               <div>
-                {myQ.map((q, idx) => (
+                {myQ.map((q) => (
                   <div
                     className="row sp"
-                    key={`${q.q}-${idx}`}
+                    key={q.id}
                     style={{
                       padding: "8px 0",
                       borderBottom: "1px solid var(--line)",
@@ -767,66 +913,83 @@ export function TuVanLuatView() {
                 Thứ Năm hằng tuần, 14:00 – 16:30 tại Văn phòng Công đoàn phường.
                 Miễn phí cho đoàn viên.
               </p>
-              <button
-                type="button"
-                className="btn b sm"
-                onClick={() => setModal({ type: "book", serviceId: "c0" })}
-              >
-                Đặt lịch tư vấn
-              </button>
+              {unionServices[0] && (
+                <button
+                  type="button"
+                  className="btn b sm"
+                  onClick={() =>
+                    setModal({ type: "book", service: unionServices[0] })
+                  }
+                >
+                  Đặt lịch tư vấn
+                </button>
+              )}
             </div>
           </div>
-        </div>
-        <div className="wrap">
-          <p className="mut sm">
-            Nội dung tóm tắt để tham khảo, không thay thế văn bản gốc. Văn bản
-            cập nhật đến tháng 12/2026.
-          </p>
         </div>
       </section>
     </>
   );
 }
 
-const REG_STEPS = [
-  "Đã nộp hồ sơ",
-  "CĐCS tiếp nhận",
-  "Xét kết nạp",
-  "Trao quyết định, thẻ",
-];
-
 export function DangKyView() {
-  const { reg, setReg, showToast } = usePortal();
-  const [phone, setPhone] = useState("");
+  const { showToast, unionUnits, user } = usePortal();
+  const [reg, setReg] = useState<MembershipAppDto | null>(null);
+  const [cccdUrls, setCccdUrls] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [lookupInput, setLookupInput] = useState("");
-  const [lookupResult, setLookupResult] = useState<{
-    code: string;
-    s: number;
-    isOwn: boolean;
-  } | null>(null);
+  const [lookupResult, setLookupResult] = useState<MembershipAppDto | null>(
+    null,
+  );
+  const [lookupErr, setLookupErr] = useState("");
 
-  const handleRegSubmit = (e: FormEvent) => {
+  useEffect(() => {
+    if (!user) return;
+    void api.getMyMembership().then((res) => setReg(res.application));
+  }, [user]);
+
+  const handleRegSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setReg({
-      code: `HS-${Math.floor(100000 + Math.random() * 900000)}`,
-      p: phone,
-      s: 0,
-    });
-    window.scrollTo(0, 0);
-    showToast("Đã nộp hồ sơ gia nhập Công đoàn");
+    const fd = new FormData(e.currentTarget);
+    setSubmitting(true);
+    try {
+      const created = await api.submitMembership({
+        fullName: String(fd.get("fullName") ?? ""),
+        birthDate: String(fd.get("birthDate") ?? ""),
+        gender: String(fd.get("gender") ?? "Nữ"),
+        cccd: String(fd.get("cccd") ?? ""),
+        phone: String(fd.get("phone") ?? ""),
+        email: String(fd.get("email") ?? ""),
+        workerType: String(fd.get("workerType") ?? ""),
+        workplace: String(fd.get("workplace") ?? ""),
+        occupation: String(fd.get("occupation") ?? ""),
+        unionUnit: String(fd.get("unionUnit") ?? "Để Công đoàn phường bố trí"),
+        cccdUrls,
+      });
+      setReg(created);
+      window.scrollTo(0, 0);
+      showToast(`Đã nộp hồ sơ gia nhập Công đoàn (${created.code})`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không thể nộp hồ sơ");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleLookup = (e: FormEvent) => {
+  const handleLookup = async (e: FormEvent) => {
     e.preventDefault();
-    const v = lookupInput.trim();
-    if (!v) return;
-    if (
-      reg &&
-      (v === reg.code || v.replace(/\s/g, "") === reg.p.replace(/\s/g, ""))
-    ) {
-      setLookupResult({ code: reg.code, s: reg.s, isOwn: true });
-    } else {
-      setLookupResult({ code: "HS-482193", s: 2, isOwn: false });
+    const q = lookupInput.trim();
+    if (!q) return;
+    setLookupErr("");
+    try {
+      const found = await api.lookupMembership(q);
+      setLookupResult(found);
+    } catch (err) {
+      setLookupResult(null);
+      setLookupErr(
+        err instanceof Error ? err.message : "Không tìm thấy hồ sơ",
+      );
     }
   };
 
@@ -878,13 +1041,20 @@ export function DangKyView() {
                 <div className="f2">
                   <div>
                     <label htmlFor="r_n">Họ và tên *</label>
-                    <input type="text" id="r_n" required />
+                    <input
+                      type="text"
+                      id="r_n"
+                      name="fullName"
+                      required
+                      defaultValue={user?.fullName ?? ""}
+                    />
                   </div>
                   <div>
                     <label htmlFor="r_b">Ngày sinh *</label>
                     <input
                       type="text"
                       id="r_b"
+                      name="birthDate"
                       required
                       placeholder="dd/mm/yyyy"
                     />
@@ -893,7 +1063,7 @@ export function DangKyView() {
                 <div className="f2">
                   <div>
                     <label htmlFor="r_g">Giới tính</label>
-                    <select id="r_g">
+                    <select id="r_g" name="gender">
                       <option>Nữ</option>
                       <option>Nam</option>
                       <option>Khác</option>
@@ -904,6 +1074,7 @@ export function DangKyView() {
                     <input
                       type="text"
                       id="r_id"
+                      name="cccd"
                       required
                       inputMode="numeric"
                     />
@@ -915,18 +1086,23 @@ export function DangKyView() {
                     <input
                       type="tel"
                       id="r_p"
+                      name="phone"
                       required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      defaultValue={user?.phone ?? ""}
                     />
                   </div>
                   <div>
                     <label htmlFor="r_e">Email</label>
-                    <input type="text" id="r_e" />
+                    <input
+                      type="text"
+                      id="r_e"
+                      name="email"
+                      defaultValue={user?.email ?? ""}
+                    />
                   </div>
                 </div>
                 <label htmlFor="r_t">Bạn là *</label>
-                <select id="r_t">
+                <select id="r_t" name="workerType">
                   <option>Người lao động có hợp đồng lao động</option>
                   <option>
                     Người lao động tự do, không có quan hệ lao động (tiểu
@@ -942,31 +1118,69 @@ export function DangKyView() {
                     <input
                       type="text"
                       id="r_w"
+                      name="workplace"
                       required
                       placeholder="Tên cơ quan, doanh nghiệp, sạp chợ…"
                     />
                   </div>
                   <div>
                     <label htmlFor="r_j">Nghề nghiệp</label>
-                    <input type="text" id="r_j" />
+                    <input type="text" id="r_j" name="occupation" />
                   </div>
                 </div>
                 <label htmlFor="r_c">Công đoàn cơ sở muốn sinh hoạt</label>
-                <select id="r_c">
+                <select id="r_c" name="unionUnit">
                   <option>Để Công đoàn phường bố trí</option>
-                  {CDCS_LIST.map((c) => (
-                    <option key={c[0]}>{c[0]}</option>
+                  {unionUnits.map((c) => (
+                    <option key={c.id}>{c.name}</option>
                   ))}
                 </select>
                 <label htmlFor="r_f">Ảnh CCCD hai mặt</label>
-                <input type="file" id="r_f" accept="image/*" multiple />
+                <input
+                  type="file"
+                  id="r_f"
+                  accept="image/*"
+                  multiple
+                  onChange={async (e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    if (!files.length) return;
+                    setUploading(true);
+                    try {
+                      const ups = await Promise.all(
+                        files.map((f) => uploadMediaFile(f)),
+                      );
+                      setCccdUrls(ups.map((u) => u.url));
+                      showToast(`Đã tải lên ${ups.length} ảnh CCCD`);
+                    } catch (err) {
+                      showToast(
+                        err instanceof Error ? err.message : "Lỗi tải ảnh",
+                      );
+                    } finally {
+                      setUploading(false);
+                    }
+                  }}
+                />
+                {cccdUrls.length > 0 && (
+                  <p className="sm ok">
+                    ✓ Đã đính kèm {cccdUrls.length} ảnh CCCD
+                  </p>
+                )}
                 <label className="ck">
                   <input type="checkbox" required /> Tôi tự nguyện gia nhập Công
                   đoàn Việt Nam, tán thành Điều lệ và đóng đoàn phí theo quy
                   định
                 </label>
-                <button className="btn r" style={{ width: "100%" }} type="submit">
-                  Nộp hồ sơ
+                <button
+                  className="btn r"
+                  style={{ width: "100%" }}
+                  type="submit"
+                  disabled={submitting || uploading}
+                >
+                  {uploading
+                    ? "Đang tải ảnh…"
+                    : submitting
+                      ? "Đang nộp…"
+                      : "Nộp hồ sơ"}
                 </button>
               </form>
             )}
@@ -983,7 +1197,7 @@ export function DangKyView() {
               >
                 <input
                   type="text"
-                  placeholder="Mã hồ sơ hoặc số điện thoại"
+                  placeholder="Mã hồ sơ (HS-...) hoặc số điện thoại"
                   aria-label="Mã hồ sơ"
                   value={lookupInput}
                   onChange={(e) => setLookupInput(e.target.value)}
@@ -992,6 +1206,7 @@ export function DangKyView() {
                   Tra cứu
                 </button>
               </div>
+              {lookupErr && <div className="err">{lookupErr}</div>}
               {lookupResult && (
                 <>
                   <div className="track" style={{ marginTop: 12 }}>
@@ -1006,8 +1221,8 @@ export function DangKyView() {
                     ))}
                   </div>
                   <p className="sm mut">
-                    Hồ sơ {lookupResult.code}
-                    {lookupResult.isOwn ? "" : " (ví dụ mẫu)"}
+                    Hồ sơ <b>{lookupResult.code}</b> · {lookupResult.fullName} (
+                    {lookupResult.unionUnit})
                   </p>
                 </>
               )}
@@ -1020,7 +1235,9 @@ export function DangKyView() {
               <ul className="ul">
                 <li>Người lao động Việt Nam có hợp đồng lao động.</li>
                 <li>Người lao động tự do, không có quan hệ lao động.</li>
-                <li>Người nước ngoài làm việc theo hợp đồng từ 12 tháng trở lên.</li>
+                <li>
+                  Người nước ngoài làm việc theo hợp đồng từ 12 tháng trở lên.
+                </li>
               </ul>
               <p
                 className="sm"
@@ -1070,10 +1287,19 @@ export function DangKyView() {
 
 export function NemGuongView() {
   const { setModal } = usePortal();
+  const [honorees, setHonorees] = useState<HonoreeDto[]>([]);
   const [year, setYear] = useState("2026");
   const [cat, setCat] = useState("Tất cả");
+  const [loading, setLoading] = useState(true);
 
-  const list = HONOREES.filter(
+  useEffect(() => {
+    void api
+      .getHonorees()
+      .then((res) => setHonorees(res.items))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const list = honorees.filter(
     (x) => x.y === year && (cat === "Tất cả" || x.c === cat),
   );
 
@@ -1084,8 +1310,7 @@ export function NemGuongView() {
           <div>
             <h1>Đoàn viên nêu gương</h1>
             <p className="mut">
-              Những đoàn viên tiêu biểu được Công đoàn phường biểu dương. Danh
-              sách mẫu minh họa.
+              Những đoàn viên tiêu biểu được Công đoàn phường biểu dương.
             </p>
           </div>
           <div className="chips" style={{ margin: 0 }}>
@@ -1103,13 +1328,7 @@ export function NemGuongView() {
         </div>
 
         <div className="chips">
-          {[
-            "Tất cả",
-            "Lao động giỏi",
-            "Người tốt việc tốt",
-            "Giỏi việc nước, đảm việc nhà",
-            "Cán bộ công đoàn tiêu biểu",
-          ].map((c) => (
+          {HONOREE_CATS.map((c) => (
             <button
               key={c}
               type="button"
@@ -1121,42 +1340,46 @@ export function NemGuongView() {
           ))}
         </div>
 
-        <div className="g3">
-          {list.length > 0 ? (
-            list.map((x, i) => (
-              <article className="card ngc" key={x.n}>
-                <div className="ngh">
-                  <span
-                    className="av"
-                    style={{
-                      width: 64,
-                      height: 64,
-                      fontSize: 24,
-                      background: `hsl(${350 + i * 35} 60% 38%)`,
-                    }}
-                  >
-                    {x.n.split(" ").slice(-1)[0]?.[0]}
-                  </span>
-                  <div>
-                    <h3>{x.n}</h3>
-                    <div className="mut sm">
-                      {x.r} · {x.u}
-                    </div>
-                    <span className="tag" style={{ marginTop: 6 }}>
-                      {x.c}
+        {loading ? (
+          <div className="loading-box">Đang tải danh sách biểu dương…</div>
+        ) : (
+          <div className="g3">
+            {list.length > 0 ? (
+              list.map((x, i) => (
+                <article className="card ngc" key={x.id}>
+                  <div className="ngh">
+                    <span
+                      className="av"
+                      style={{
+                        width: 64,
+                        height: 64,
+                        fontSize: 24,
+                        background: `hsl(${350 + i * 35} 60% 38%)`,
+                      }}
+                    >
+                      {x.n.split(" ").slice(-1)[0]?.[0]}
                     </span>
+                    <div>
+                      <h3>{x.n}</h3>
+                      <div className="mut sm">
+                        {x.r} · {x.u}
+                      </div>
+                      <span className="tag" style={{ marginTop: 6 }}>
+                        {x.c}
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <p>{x.a}</p>
-                <div className="aw2">
-                  <Icon name="star" size={16} /> {x.aw} · {x.y}
-                </div>
-              </article>
-            ))
-          ) : (
-            <p className="mut">Chưa có đoàn viên ở nhóm này.</p>
-          )}
-        </div>
+                  <p>{x.a}</p>
+                  <div className="aw2">
+                    <Icon name="star" size={16} /> {x.aw} · {x.y}
+                  </div>
+                </article>
+              ))
+            ) : (
+              <p className="mut">Chưa có đoàn viên ở nhóm này.</p>
+            )}
+          </div>
+        )}
 
         <div className="banner r" style={{ marginTop: 20 }}>
           <Icon name="heart" size={22} />
@@ -1178,9 +1401,28 @@ export function NemGuongView() {
 }
 
 export function HocChungChiView() {
-  const { myCr, needAuth, setModal } = usePortal();
+  const { requireLogin, setModal, user } = usePortal();
+  const [courses, setCourses] = useState<CourseDto[]>([]);
+  const [myCr, setMyCr] = useState<MyCourseDto[]>([]);
   const [cat, setCat] = useState("Tất cả");
-  const list = COURSES.filter((c) => cat === "Tất cả" || c.c === cat);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.getCourses();
+      setCourses(res.courses);
+      setMyCr(res.myCourses);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, user?.id]);
+
+  const list = courses.filter((c) => cat === "Tất cả" || c.c === cat);
 
   return (
     <>
@@ -1199,106 +1441,111 @@ export function HocChungChiView() {
         <div className="wrap">
           <div className="ph">
             <div className="chips" style={{ margin: 0 }}>
-              {["Tất cả", "Nghiệp vụ", "Ngoại ngữ", "Tin học", "Kỹ năng mềm"].map(
-                (c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`chip ${cat === c ? "on" : ""}`}
-                    onClick={() => setCat(c)}
-                  >
-                    {c}
-                  </button>
-                ),
-              )}
+              {COURSE_CATS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`chip ${cat === c ? "on" : ""}`}
+                  onClick={() => setCat(c)}
+                >
+                  {c}
+                </button>
+              ))}
             </div>
             {myCr.length > 0 && (
-              <span className="tag ok">
-                Bạn đã đăng ký {myCr.length} khóa
-              </span>
+              <span className="tag ok">Bạn đã đăng ký {myCr.length} khóa</span>
             )}
           </div>
 
-          <div className="g3">
-            {list.map((c) => {
-              const fee = (c.fee * (100 - c.off)) / 100;
-              const mine = myCr.find((m) => m.k === c.k);
-              return (
-                <article className="card crs" key={c.k}>
-                  <PhotoBox hue={c.hue} icon={c.ico} />
-                  <div className="pad">
-                    <span className="tag b">{c.c}</span>
-                    <h3 style={{ margin: "8px 0 4px" }}>{c.n}</h3>
-                    <p
-                      className="sm"
-                      style={{
-                        color: "var(--redT)",
-                        fontWeight: 600,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 6,
-                      }}
-                    >
-                      <Icon name="star" size={14} /> {c.cert}
-                    </p>
-                    <ul className="crm">
-                      <li>
-                        <Icon name="cal" size={16} /> Khai giảng {c.st} ·{" "}
-                        {c.dur}
-                      </li>
-                      <li>
-                        <Icon name="users" size={16} /> Còn {c.seat} chỗ
-                      </li>
-                      <li>
-                        <Icon name="info" size={16} /> {c.sch.join(" hoặc ")}
-                      </li>
-                    </ul>
-                    <div
-                      className="row sp"
-                      style={{ marginTop: 10, alignItems: "end" }}
-                    >
-                      <div>
-                        {c.fee ? (
-                          <>
-                            <s className="mut sm">{vnd(c.fee)}</s>
-                            <div className="price">
-                              {fee ? vnd(fee) : "Miễn phí"}
-                            </div>
-                            <span className="sm ok">
-                              Đoàn viên giảm {c.off}%
-                            </span>
-                          </>
+          {loading ? (
+            <div className="loading-box">Đang tải danh sách khóa học…</div>
+          ) : (
+            <div className="g3">
+              {list.map((c) => {
+                const fee = (c.fee * (100 - c.off)) / 100;
+                const mine = myCr.find((m) => m.k === c.k);
+                return (
+                  <article className="card crs" key={c.id}>
+                    <PhotoBox hue={c.hue} icon={c.ico} />
+                    <div className="pad">
+                      <span className="tag b">{c.c}</span>
+                      <h3 style={{ margin: "8px 0 4px" }}>{c.n}</h3>
+                      <p
+                        className="sm"
+                        style={{
+                          color: "var(--redT)",
+                          fontWeight: 600,
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        <Icon name="star" size={14} /> {c.cert}
+                      </p>
+                      <ul className="crm">
+                        <li>
+                          <Icon name="cal" size={16} /> Khai giảng {c.st} ·{" "}
+                          {c.dur}
+                        </li>
+                        <li>
+                          <Icon name="users" size={16} /> Còn {c.seat} chỗ
+                        </li>
+                        <li>
+                          <Icon name="info" size={16} /> {c.sch.join(" hoặc ")}
+                        </li>
+                      </ul>
+                      <div
+                        className="row sp"
+                        style={{ marginTop: 10, alignItems: "end" }}
+                      >
+                        <div>
+                          {c.fee ? (
+                            <>
+                              <s className="mut sm">{vnd(c.fee)}</s>
+                              <div className="price">
+                                {fee ? vnd(fee) : "Miễn phí"}
+                              </div>
+                              <span className="sm ok">
+                                Đoàn viên giảm {c.off}%
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <div className="price">Miễn phí</div>
+                              <span className="sm mut">
+                                Dành cho cán bộ CĐCS
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        {mine ? (
+                          <span className="tag ok">
+                            <Icon name="check" size={14} /> Đã đăng ký
+                          </span>
                         ) : (
-                          <>
-                            <div className="price">Miễn phí</div>
-                            <span className="sm mut">
-                              Dành cho cán bộ CĐCS
-                            </span>
-                          </>
+                          <button
+                            type="button"
+                            className="btn r"
+                            onClick={() => {
+                              if (requireLogin("Đăng nhập để đăng ký khóa học"))
+                                return;
+                              setModal({
+                                type: "courseReg",
+                                course: c,
+                                onRegistered: () => void load(),
+                              });
+                            }}
+                          >
+                            Đăng ký
+                          </button>
                         )}
                       </div>
-                      {mine ? (
-                        <span className="tag ok">
-                          <Icon name="check" size={14} /> Đã đăng ký
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn r"
-                          onClick={() => {
-                            if (needAuth()) return;
-                            setModal({ type: "courseReg", courseKey: c.k });
-                          }}
-                        >
-                          Đăng ký
-                        </button>
-                      )}
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
 
           {myCr.length > 0 && (
             <>
@@ -1313,31 +1560,24 @@ export function HocChungChiView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {myCr.map((m) => {
-                    const course = COURSES.find((c) => c.k === m.k);
-                    return (
-                      <tr key={m.code}>
-                        <td data-l="Khóa học">
-                          <b>{course?.n}</b>
-                        </td>
-                        <td data-l="Lớp">{m.sch}</td>
-                        <td data-l="Mã đăng ký">
-                          <span className="code">{m.code}</span>
-                        </td>
-                        <td data-l="Trạng thái">
-                          <span className="tag w">Chờ xác nhận</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {myCr.map((m) => (
+                    <tr key={m.id}>
+                      <td data-l="Khóa học">
+                        <b>{m.courseName}</b>
+                      </td>
+                      <td data-l="Lớp">{m.sch}</td>
+                      <td data-l="Mã đăng ký">
+                        <span className="code">{m.code}</span>
+                      </td>
+                      <td data-l="Trạng thái">
+                        <span className="tag w">{m.status}</span>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </>
           )}
-
-          <p className="mut sm" style={{ marginTop: 16 }}>
-            Danh sách khóa học, lịch và học phí là mẫu minh họa.
-          </p>
         </div>
       </section>
     </>
@@ -1346,6 +1586,15 @@ export function HocChungChiView() {
 
 export function DvCongDoanView() {
   const { setModal } = usePortal();
+  const [services, setServices] = useState<ServiceDto[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    void api
+      .getServices("union")
+      .then((res) => setServices(res.items))
+      .finally(() => setLoading(false));
+  }, []);
 
   return (
     <section className="sec">
@@ -1354,25 +1603,29 @@ export function DvCongDoanView() {
         <p className="mut">
           Phòng họp, hội trường, khám sức khỏe và tour do công đoàn tổ chức.
         </p>
-        <div className="g4" style={{ marginTop: 20 }}>
-          {UNION_SERVICES.map((s, i) => (
-            <div className="card" key={s.n}>
-              <PhotoBox hue={s.h} icon={s.i} im={s.im} />
-              <div className="pad">
-                <h3>{s.n}</h3>
-                <p className="mut sm">{s.x}</p>
-                <button
-                  type="button"
-                  className="btn r"
-                  style={{ width: "100%", marginTop: 8 }}
-                  onClick={() => setModal({ type: "book", serviceId: `c${i}` })}
-                >
-                  Đặt lịch
-                </button>
+        {loading ? (
+          <div className="loading-box">Đang tải dịch vụ công đoàn…</div>
+        ) : (
+          <div className="g4" style={{ marginTop: 20 }}>
+            {services.map((s) => (
+              <div className="card" key={s.id}>
+                <PhotoBox hue={s.h} icon={s.i} imageUrl={s.imageUrl} />
+                <div className="pad">
+                  <h3>{s.n}</h3>
+                  <p className="mut sm">{s.x}</p>
+                  <button
+                    type="button"
+                    className="btn r"
+                    style={{ width: "100%", marginTop: 8 }}
+                    onClick={() => setModal({ type: "book", service: s })}
+                  >
+                    Đặt lịch
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

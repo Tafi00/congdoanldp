@@ -2,6 +2,7 @@
 .hub
 node_modules
 dist
+server
 .env*.local
 Dockerfile
 .dockerignore

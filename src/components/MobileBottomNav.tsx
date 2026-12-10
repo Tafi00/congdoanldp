@@ -15,13 +15,17 @@ const MOBILE_ITEMS: Array<
 ];
 
 export function MobileBottomNav() {
-  const { currentPage, goTo, notis, setModal, toastText, toastVisible } =
+  const { currentPage, goTo, notifications, setModal, toastText, toastVisible } =
     usePortal();
-  const unreadCount = notis.filter((n) => n.u).length;
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
     <>
-      <div className={`toast ${toastVisible ? "on" : ""}`} role="status" aria-live="polite">
+      <div
+        className={`toast ${toastVisible ? "on" : ""}`}
+        role="status"
+        aria-live="polite"
+      >
         {toastText}
       </div>
 

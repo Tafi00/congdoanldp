@@ -1,19 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { usePortal } from "../context/PortalContext";
-import {
-  COURSES,
-  FB_URL,
-  INITIAL_DOCS,
-  LAW_QA,
-  PARTNER_SERVICES,
-  UNION_SERVICES,
-  ZONES,
-  zoneOf,
-  type PageId,
-  type ZoneId,
-} from "../data/portalData";
-import { FacebookFillIcon, Icon } from "./Icon";
+import { FB_URL, ZONES, zoneOf, type PageId, type ZoneId } from "../data/portalData";
+import { api } from "../lib/api";
+import { Avatar, FacebookFillIcon, Icon } from "./Icon";
 
 interface SearchHit {
   label: string;
@@ -22,10 +12,12 @@ interface SearchHit {
 }
 
 export function PortalHeader() {
-  const { currentPage, goTo, user, setModal, news, items, jobs } = usePortal();
+  const { currentPage, goTo, user, setModal } = usePortal();
   const activeZone = zoneOf(currentPage);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
   const activeSubRef = useRef<HTMLAnchorElement | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -49,65 +41,22 @@ export function PortalHeader() {
     return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
 
-  const searchHits = useMemo<SearchHit[]>(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    const results: SearchHit[] = [];
-
-    for (const z of Object.values(ZONES)) {
-      for (const [pageId, title] of z.p) {
-        if (title.toLowerCase().includes(q)) {
-          results.push({ label: title, tag: z.n, page: pageId });
-        }
-      }
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setHits([]);
+      return;
     }
-    for (const n of news) {
-      if (`${n.t} ${n.x}`.toLowerCase().includes(q)) {
-        results.push({ label: n.t, tag: "Tin tức", page: "tin-tuc" });
-      }
-    }
-    for (const d of INITIAL_DOCS) {
-      if (`${d.s} ${d.t}`.toLowerCase().includes(q)) {
-        results.push({ label: `${d.s} — ${d.t}`, tag: "Văn bản", page: "van-ban" });
-      }
-    }
-    for (const qa of LAW_QA) {
-      if (`${qa[1]} ${qa[2]}`.toLowerCase().includes(q)) {
-        results.push({ label: qa[1], tag: "Pháp luật", page: "tu-van-luat" });
-      }
-    }
-    for (const c of COURSES) {
-      if (c.n.toLowerCase().includes(q)) {
-        results.push({ label: c.n, tag: "Chứng chỉ", page: "hoc-chung-chi" });
-      }
-    }
-    for (const s of UNION_SERVICES) {
-      if (s.n.toLowerCase().includes(q)) {
-        results.push({ label: s.n, tag: "DV Công đoàn", page: "dv-congdoan" });
-      }
-    }
-    for (const s of PARTNER_SERVICES) {
-      if (s.n.toLowerCase().includes(q)) {
-        results.push({ label: s.n, tag: "Đặt dịch vụ", page: "dich-vu" });
-      }
-    }
-    for (const j of jobs) {
-      if (`${j.t} ${j.co}`.toLowerCase().includes(q)) {
-        results.push({ label: j.t, tag: "Việc làm", page: "viec-lam" });
-      }
-    }
-    for (const it of items) {
-      if (it.t.toLowerCase().includes(q)) {
-        results.push({ label: it.t, tag: "Chợ CĐ", page: "cho" });
-      }
-    }
-
-    return results.slice(0, 8);
-  }, [items, jobs, news, query]);
-
-  const userInitial = user
-    ? (user.name.split(" ").slice(-1)[0]?.[0] ?? "Đ")
-    : "";
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void api
+        .search(q)
+        .then((res) => setHits(res.items))
+        .catch(() => setHits([]))
+        .finally(() => setSearching(false));
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   return (
     <>
@@ -144,9 +93,15 @@ export function PortalHeader() {
               />
             </label>
             {searchOpen && query.trim().length > 0 && (
-              <div className="srch-pop" role="listbox" aria-label="Kết quả tìm kiếm">
-                {searchHits.length > 0 ? (
-                  searchHits.map((hit, idx) => (
+              <div
+                className="srch-pop"
+                role="listbox"
+                aria-label="Kết quả tìm kiếm"
+              >
+                {searching ? (
+                  <div className="pad sm mut">Đang tìm kiếm…</div>
+                ) : hits.length > 0 ? (
+                  hits.map((hit, idx) => (
                     <button
                       type="button"
                       className="srch-hit"
@@ -191,35 +146,36 @@ export function PortalHeader() {
                   className="nm sm"
                   style={{ textAlign: "right", lineHeight: 1.25 }}
                 >
-                  <b>{user.name}</b>
+                  <b>{user.fullName}</b>
                   <br />
                   <span className="mut">
-                    {user.verified
-                      ? "Đoàn viên đã xác thực"
-                      : "Chờ xác thực đoàn viên"}
+                    {user.role === "admin" || user.role === "officer"
+                      ? "Cán bộ Công đoàn"
+                      : user.verified
+                        ? "Đoàn viên đã xác thực"
+                        : "Hồ sơ cá nhân"}
                   </span>
                 </span>
-                <span className="av" style={{ background: "#0b3d91" }}>
-                  {userInitial}
-                </span>
+                <Avatar
+                  name={user.fullName}
+                  src={user.avatarUrl}
+                  bg={user.role === "admin" ? "#c8102e" : "#0b3d91"}
+                  size={38}
+                />
               </button>
             ) : (
               <>
                 <button
                   type="button"
                   className="btn sm"
-                  onClick={() =>
-                    setModal({ type: "auth", mode: "login", step: "start" })
-                  }
+                  onClick={() => setModal({ type: "auth", mode: "login" })}
                 >
                   Đăng nhập
                 </button>
                 <button
                   type="button"
                   className="btn sm r"
-                  onClick={() =>
-                    setModal({ type: "auth", mode: "register", step: "start" })
-                  }
+                  onClick={() => setModal({ type: "auth", mode: "register" })}
                 >
                   Đăng ký
                 </button>
@@ -237,7 +193,7 @@ export function PortalHeader() {
               return (
                 <Link
                   key={k}
-                  className={`zt ${k} ${k === activeZone ? "on" : ""}`}
+                  className={`zt ${k} ${k === activeZone && currentPage !== "ho-so" ? "on" : ""}`}
                   to={targetPage === "trang-chu" ? "/" : `/${targetPage}`}
                   onClick={(e) => {
                     e.preventDefault();
@@ -256,7 +212,11 @@ export function PortalHeader() {
         </div>
       </nav>
 
-      <nav className={`sub ${activeZone}`} id="sub" aria-label="Điều hướng mục con">
+      <nav
+        className={`sub ${activeZone}`}
+        id="sub"
+        aria-label="Điều hướng mục con"
+      >
         <div className="wrap" id="subn">
           {ZONES[activeZone].p.map(([pageId, label]) => {
             const isActive = pageId === currentPage;
@@ -275,6 +235,18 @@ export function PortalHeader() {
               </Link>
             );
           })}
+          {user && (
+            <Link
+              to="/ho-so"
+              className={currentPage === "ho-so" ? "on" : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                goTo("ho-so");
+              }}
+            >
+              Hồ sơ của tôi
+            </Link>
+          )}
         </div>
       </nav>
     </>
