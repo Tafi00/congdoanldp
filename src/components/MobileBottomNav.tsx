@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { usePortal } from "../context/PortalContext";
 import type { IconName, PageId } from "../data/portalData";
@@ -18,6 +19,18 @@ export function MobileBottomNav() {
   const { currentPage, goTo, notifications, setModal, toastText, toastVisible } =
     usePortal();
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const [pastHero, setPastHero] = useState(false);
+
+  useEffect(() => {
+    if (currentPage !== "trang-chu") {
+      setPastHero(true);
+      return;
+    }
+    const onScroll = () => setPastHero(window.scrollY > 520);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [currentPage]);
 
   return (
     <>
@@ -29,14 +42,16 @@ export function MobileBottomNav() {
         {toastText}
       </div>
 
-      <button
-        type="button"
-        className="aifab"
-        onClick={() => setModal({ type: "ai" })}
-        aria-label="Mở trợ lý AI"
-      >
-        <span>Hỏi AI</span>
-      </button>
+      {pastHero && (
+        <button
+          type="button"
+          className="aifab"
+          onClick={() => setModal({ type: "ai" })}
+          aria-label="Mở trợ lý AI"
+        >
+          <span>Hỏi AI</span>
+        </button>
+      )}
 
       <nav className="bnav" id="bnav" aria-label="Điều hướng chính">
         {MOBILE_ITEMS.map((item) => {

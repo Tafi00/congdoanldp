@@ -2800,6 +2800,38 @@ footer .qr {
   .vou {
     grid-template-columns: 90px minmax(0, 1fr);
   }
+  .top .wrap {
+    gap: 10px;
+  }
+  .brand {
+    flex: 1;
+    min-width: 0;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .logo {
+    width: 38px;
+    height: 38px;
+    font-size: 15px;
+    border-radius: 10px;
+  }
+  .brand small {
+    display: none;
+  }
+  .fbtop {
+    width: 36px;
+    height: 36px;
+    margin-left: 0;
+  }
+  .me {
+    gap: 6px;
+    flex: none;
+  }
+  .me .btn.sm {
+    padding: 0 10px;
+    min-height: 36px;
+    font-size: 13px;
+  }
 }
 
 /* ---- Full-stack extensions: Avatar images, Profile, Post Composer, Password inputs, Admin forms ---- */
@@ -3150,4 +3182,10 @@ input[type="number"] {
 
 .btn.ghost {
   background: transparent;
+}
+
+@media (max-width: 600px) {
+  .composer-head select {
+    width: 100%;
+  }
 }
